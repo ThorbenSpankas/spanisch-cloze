@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="darkreader-lock">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" id="meta-theme-color" content="#eae5d7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Spanisch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Spanisch Cloze</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --bg2: #24283b;
+    --bg3: #292e42;
+    --fg: #c0caf5;
+    --sentence-fg: #d5ddff;
+    --muted: #7882ab;
+    --blue: #7aa2f7;
+    --btn-primary-fg: #13141c;
+    --green: #9ece6a;
+    --yellow: #e0af68;
+    --red: #f7768e;
+    --purple: #bb9af7;
+    --cyan: #7dcfff;
+    --border: #3b4261;
+    --shadow: 0 10px 30px rgba(0,0,0,0.28);
+    --ok-bg: rgba(158,206,106,0.12);
+    --mid-bg: rgba(224,175,104,0.12);
+    --err-bg: rgba(247,118,142,0.14);
+    --focus-ring: rgba(187,154,247,0.25);
+    --btn-hover-filter: brightness(1.12);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #eae5d7;
+      --bg2: #f4f0e4;
+      --bg3: #dfdacb;
+      --fg: #1a1917;
+      --sentence-fg: #000000;
+      --muted: #33312e;
+      --blue: #0f3a73;
+      --btn-primary-fg: #f4f0e4;
+      --green: #265208;
+      --yellow: #6e4b00;
+      --red: #8c1810;
+      --purple: #7d1a52;
+      --cyan: #08524c;
+      --border: #cbc5b4;
+      --shadow: 0 4px 16px rgba(26,25,23,0.06);
+      --ok-bg: rgba(38,82,8,0.10);
+      --mid-bg: rgba(110,75,0,0.10);
+      --err-bg: rgba(140,24,16,0.09);
+      --focus-ring: rgba(15,58,115,0.18);
+      --btn-hover-filter: brightness(0.94);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #eae5d7;
+    --bg2: #f4f0e4;
+    --bg3: #dfdacb;
+    --fg: #1a1917;
+    --sentence-fg: #000000;
+    --muted: #33312e;
+    --blue: #0f3a73;
+    --btn-primary-fg: #f4f0e4;
+    --green: #265208;
+    --yellow: #6e4b00;
+    --red: #8c1810;
+    --purple: #7d1a52;
+    --cyan: #08524c;
+    --border: #cbc5b4;
+    --shadow: 0 4px 16px rgba(26,25,23,0.06);
+    --ok-bg: rgba(38,82,8,0.10);
+    --mid-bg: rgba(110,75,0,0.10);
+    --err-bg: rgba(140,24,16,0.09);
+    --focus-ring: rgba(15,58,115,0.18);
+    --btn-hover-filter: brightness(0.94);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+    min-height: 100dvh;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .shell { max-width: 640px; width: 100%; margin: 0 auto; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 0 4px;
+    gap: 10px;
+  }
+  .brand { font-size: 1rem; font-weight: 700; color: var(--muted); letter-spacing: 0.01em; }
+  .top-actions { display: flex; gap: 7px; align-items: center; }
+  .pill {
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    transition: 0.12s;
+  }
+  .pill:hover { filter: var(--btn-hover-filter); }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+  }
+  @media (max-width: 600px) {
+    .card { padding: 20px; }
+  }
+
+  .meta-line { font-size: 0.8rem; color: var(--muted); font-weight: 500; margin-bottom: 10px; }
+  .sentence-box {
+    font-size: 1.42rem;
+    line-height: 1.75;
+    margin: 6px 0 18px;
+    color: var(--sentence-fg);
+    font-weight: 500;
+  }
+  .cloze-input {
+    font-family: inherit;
+    font-size: 1.25rem;
+    font-weight: 700;
+    background: var(--bg);
+    color: var(--blue);
+    border: 2px solid var(--blue);
+    border-radius: 10px;
+    padding: 4px 10px;
+    width: 165px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .cloze-input::placeholder { color: var(--muted); opacity: 0.65; }
+  .cloze-input:focus { border-color: var(--purple); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .cloze-input.ok { border-color: var(--green); color: var(--green); }
+  .cloze-input.err { border-color: var(--red); color: var(--red); }
+
+  .hint-box { font-size: 0.92rem; color: var(--muted); min-height: 22px; margin-bottom: 16px; }
+  .hint-box span { color: var(--yellow); font-weight: 600; }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    padding: 11px 16px;
+    background: var(--bg3);
+    color: var(--fg);
+    transition: 0.12s;
+  }
+  button:hover { filter: var(--btn-hover-filter); }
+  button.primary { background: var(--blue); color: var(--btn-primary-fg); border-color: var(--blue); }
+
+  .feedback {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    display: none;
+    font-size: 0.98rem;
+    font-weight: 700;
+    border: 1px solid var(--border);
+  }
+  .feedback.ok { display: block; background: var(--ok-bg); border-color: var(--green); color: var(--green); }
+  .feedback.err { display: block; background: var(--err-bg); border-color: var(--red); color: var(--red); }
+  .fb-meta { font-size: 0.78rem; font-weight: 500; color: var(--muted); margin-top: 4px; }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.52);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%;
+    max-width: 440px;
+    background: var(--bg2);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .modal h3 { font-size: 1rem; margin-bottom: 6px; color: var(--sentence-fg); }
+  .modal p { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; line-height: 1.45; }
+  .modal label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  .modal input, .modal select {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    outline: none;
+  }
+  .modal input:focus, .modal select:focus { border-color: var(--blue); }
+  .modal a { color: var(--blue); text-decoration: underline; }
+  .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .modal-divider { height: 1px; background: var(--border); margin: 14px 0; }
+  .modal-status { font-size: 0.8rem; margin-top: 10px; color: var(--muted); min-height: 18px; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <span class="brand">Spanisch</span>
+    <div class="top-actions">
+      <button id="btn-sync" class="pill" onclick="syncCards()">Sync</button>
+      <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()">Light</button>
+      <button id="btn-sync-cfg" class="pill" onclick="openSyncModal()" title="Einstellungen &amp; Cloud-Sync">⚙</button>
+    </div>
+  </header>
+
+  <main class="card">
+    <div class="meta-line" id="c-meta">Lädt…</div>
+    <div class="sentence-box" id="sentence-box">Lade Karten…</div>
+    <div class="hint-box" id="hint-box"></div>
+
+    <div class="actions">
+      <button class="primary" id="btn-submit" onclick="submitAnswer()">Prüfen</button>
+      <button id="btn-hint" onclick="showHint()">Hinweis</button>
+      <button id="btn-trans" onclick="showTrans()">Übersetzung</button>
+      <button id="btn-next" onclick="loadNext()" style="display:none">Nächster Satz</button>
+    </div>
+
+    <div class="feedback" id="feedback">
+      <div id="fb-text"></div>
+      <div class="fb-meta" id="fb-meta"></div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="sync-modal" onclick="if(event.target===this)closeSyncModal()">
+  <div class="modal">
+    <h3>Einstellungen &amp; Cloud-Sync</h3>
+    <p id="cfg-stats">Lädt Stand…</p>
+
+    <label for="cat-filter">Kategorie-Filter</label>
+    <select id="cat-filter" onchange="onFilterChange()">
+      <option value="ALL">Alle Kategorien</option>
+    </select>
+
+    <div class="modal-divider"></div>
+
+    <label for="cfg-gist-id">Gist-ID (Laptop ↔ iPhone Sync)</label>
+    <input id="cfg-gist-id" placeholder="Gist-ID einfügen…" autocomplete="off" spellcheck="false">
+    <label for="cfg-token">GitHub Token (nur Recht <code>gist</code>)</label>
+    <input id="cfg-token" type="password" placeholder="GitHub Personal Access Token (gist)" autocomplete="off">
+    <p style="margin-top:8px;margin-bottom:0">
+      <a href="https://github.com/settings/tokens/new?scopes=gist&description=Spanisch-Cloze-iPhone-Sync" target="_blank" rel="noopener">Token mit minimalem <code>gist</code>-Recht erstellen →</a>
+    </p>
+
+    <div class="modal-actions">
+      <button class="primary" onclick="saveSyncModal()">Speichern &amp; Syncen</button>
+      <button onclick="disconnectSyncModal()">Trennen</button>
+      <button onclick="closeSyncModal()">Schließen</button>
+    </div>
+    <div class="modal-status" id="cfg-status"></div>
+
+    <div class="modal-divider"></div>
+
+    <div class="modal-actions" style="margin-top:0">
+      <button class="pill" onclick="exportProgress()">Backup Export</button>
+      <button class="pill" onclick="document.getElementById('import-file').click()">Backup Import</button>
+      <input id="import-file" type="file" accept=".json" style="display:none" onchange="importProgress(event)">
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { Rating, reviewCard, retrievability } from './fsrs.js';
+
+const STATE_KEY = 'spanisch_fsrs_state_v1';
+const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
+const PRIVATE_DECK_KEY = 'spanisch_private_deck_v1';
+const GIST_FILENAME = 'spanisch_fsrs_sync.json';
+const PRIVATE_DECK_FILE = 'spanisch_private_deck.json';
+let publicCards = [];
+let privateCards = loadPrivateDeck();
+let allCards = [];
+let state = loadState();
+let current = null;
+let answered = false;
+let usedHint = false;
+let syncInFlight = false;
+let lastSyncAt = 0;
+
+function loadPrivateDeck() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PRIVATE_DECK_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+function savePrivateDeck(cards) {
+  try {
+    localStorage.setItem(PRIVATE_DECK_KEY, JSON.stringify(cards || []));
+  } catch {}
+}
+
+function loadState() {
+  try {
+    return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') || { cards: {}, reviews: [] };
+  } catch { return { cards: {}, reviews: [] }; }
+}
+function saveState() {
+  if (!state.cards) state.cards = {};
+  if (!state.reviews) state.reviews = [];
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+function getSyncCfg() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null');
+    if (raw && raw.gistId && raw.token) return raw;
+  } catch {}
+  return null;
+}
+
+function consumeSyncHash() {
+  if (!location.hash.startsWith('#sync=')) return;
+  try {
+    const b64 = location.hash.slice(6);
+    const parsed = JSON.parse(atob(b64));
+    if (parsed?.gistId && parsed?.token) {
+      localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({
+        gistId: String(parsed.gistId).trim(),
+        token: String(parsed.token).trim(),
+      }));
+    }
+  } catch {}
+  history.replaceState(null, '', location.pathname + location.search);
+}
+consumeSyncHash();
+
+function stripAccents(s) {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function isLightActive() {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light') return true;
+  if (saved === 'dark') return false;
+  return window.matchMedia('(prefers-color-scheme: light)').matches;
+}
+function applyTheme() {
+  const saved = localStorage.getItem('theme');
+  const root = document.documentElement;
+  if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+  else root.removeAttribute('data-theme');
+  const light = isLightActive();
+  document.getElementById('btn-theme-toggle').textContent = light ? 'Light' : 'Dark';
+  const metaTheme = document.getElementById('meta-theme-color');
+  if (metaTheme) metaTheme.setAttribute('content', light ? '#eae5d7' : '#1a1b26');
+}
+window.toggleTheme = () => {
+  localStorage.setItem('theme', isLightActive() ? 'dark' : 'light');
+  applyTheme();
+};
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+
+function setSyncBtnState(text, colorVar = 'var(--muted)') {
+  const b = document.getElementById('btn-sync');
+  if (!b) return;
+  b.textContent = text;
+  b.style.color = colorVar;
+  b.style.borderColor = 'var(--border)';
+}
+
+function updateModalStats() {
+  const el = document.getElementById('cfg-stats');
+  if (!el) return;
+  const learned = Object.values(state.cards || {}).filter(c => (c?.reps || 0) > 0).length;
+  const revCount = (state.reviews || []).length;
+  el.textContent = `${learned} gelernt · ${revCount} Reviews · ${allCards.length} Karten`;
+}
+
+function mergeRemoteState(remote) {
+  let changed = false;
+  if (!state.cards) state.cards = {};
+  if (!state.reviews) state.reviews = [];
+
+  const rCards = remote?.cards || {};
+  for (const [id, rc] of Object.entries(rCards)) {
+    if (!rc || typeof rc !== 'object') continue;
+    const lc = state.cards[id];
+    const rLast = Number(rc.lastReview || 0);
+    const lLast = Number(lc?.lastReview || 0);
+    const rReps = Number(rc.reps || 0);
+    const lReps = Number(lc?.reps || 0);
+    if (rLast > lLast || (rLast === lLast && rReps > lReps)) {
+      state.cards[id] = rc;
+      changed = true;
+    }
+  }
+
+  const rRevs = Array.isArray(remote?.reviews) ? remote.reviews : [];
+  if (rRevs.length) {
+    const seen = new Set(state.reviews.map(rv => `${rv.id}_${Math.floor(Number(rv.ts || 0) / 1000)}`));
+    const merged = [...state.reviews];
+    let added = false;
+    for (const rv of rRevs) {
+      if (!rv?.id || !rv?.ts) continue;
+      const key = `${rv.id}_${Math.floor(Number(rv.ts) / 1000)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(rv);
+        added = true;
+      }
+    }
+    if (added) {
+      merged.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+      if (merged.length > 300) merged.length = 300;
+      state.reviews = merged;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function statesDiffer(remote) {
+  const rCards = remote?.cards || {};
+  const lCards = state.cards || {};
+  const lKeys = Object.keys(lCards);
+  const rKeys = Object.keys(rCards);
+  if (lKeys.length !== rKeys.length) return true;
+  for (const k of lKeys) {
+    const a = lCards[k], b = rCards[k];
+    if (!b || Number(a?.lastReview || 0) !== Number(b?.lastReview || 0) || Number(a?.reps || 0) !== Number(b?.reps || 0)) {
+      return true;
+    }
+  }
+  return (state.reviews?.length || 0) !== (remote?.reviews?.length || 0);
+}
+
+async function syncWithGist(forcePush = false) {
+  const cfg = getSyncCfg();
+  if (!cfg || syncInFlight) return { ok: false, unconfigured: !cfg };
+  syncInFlight = true;
+  setSyncBtnState('Sync ↻');
+  const url = `https://api.github.com/gists/${encodeURIComponent(cfg.gistId)}`;
+  const headers = {
+    'Authorization': `Bearer ${cfg.token}`,
+    'Accept': 'application/vnd.github+json',
+  };
+  try {
+    const res = await fetch(url, { headers, cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const gist = await res.json();
+    const raw = gist?.files?.[GIST_FILENAME]?.content || '{}';
+    let remote = {};
+    try { remote = JSON.parse(raw) || {}; } catch { remote = {}; }
+
+    const deckFile = gist?.files?.[PRIVATE_DECK_FILE];
+    if (deckFile) {
+      try {
+        let deckText = deckFile.content || '';
+        if (deckFile.truncated && deckFile.raw_url) {
+          const rawRes = await fetch(deckFile.raw_url, { cache: 'no-store' });
+          if (rawRes.ok) deckText = await rawRes.text();
+        }
+        const parsedDeck = JSON.parse(deckText || '[]');
+        if (Array.isArray(parsedDeck)) {
+          privateCards = parsedDeck;
+          savePrivateDeck(privateCards);
+          rebuildAllCards();
+        }
+      } catch {}
+    }
+
+    const pulled = mergeRemoteState(remote);
+    if (pulled) saveState();
+
+    const shouldPush = forcePush || statesDiffer(remote);
+    if (shouldPush) {
+      const payloadObj = {
+        version: 1,
+        updated_at: Date.now(),
+        cards: state.cards || {},
+        reviews: (state.reviews || []).slice(0, 300),
+      };
+      const pr = await fetch(url, {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          files: { [GIST_FILENAME]: { content: JSON.stringify(payloadObj) } },
+        }),
+      });
+      if (!pr.ok) throw new Error(`PATCH ${pr.status}`);
+    }
+
+    lastSyncAt = Date.now();
+    setSyncBtnState('Sync ✓', 'var(--green)');
+    updateModalStats();
+    return { ok: true, pulled, pushed: shouldPush };
+  } catch (err) {
+    setSyncBtnState('Sync !', 'var(--red)');
+    return { ok: false, error: err?.message || String(err) };
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+window.openSyncModal = () => {
+  const cfg = getSyncCfg();
+  document.getElementById('cfg-gist-id').value = cfg?.gistId || '';
+  document.getElementById('cfg-token').value = cfg?.token || '';
+  document.getElementById('cfg-status').textContent = cfg ? 'Verbunden.' : 'Noch nicht verbunden.';
+  updateModalStats();
+  document.getElementById('sync-modal').classList.add('open');
+};
+window.closeSyncModal = () => {
+  document.getElementById('sync-modal').classList.remove('open');
+};
+window.saveSyncModal = async () => {
+  const gistId = document.getElementById('cfg-gist-id').value.trim();
+  const token = document.getElementById('cfg-token').value.trim();
+  const stEl = document.getElementById('cfg-status');
+  if (!gistId || !token) {
+    stEl.textContent = 'Bitte Gist-ID und Token eingeben.';
+    return;
+  }
+  localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ gistId, token }));
+  stEl.textContent = 'Synchronisiere…';
+  const r = await syncWithGist(true);
+  if (r.ok) {
+    stEl.textContent = `Verbunden! ${Object.keys(state.cards || {}).length} Karten synchronisiert.`;
+    updateModalStats();
+    renderCard(pickNext());
+    setTimeout(() => window.closeSyncModal(), 900);
+  } else {
+    stEl.textContent = `Fehler: ${r.error || 'Sync fehlgeschlagen'}`;
+  }
+};
+window.disconnectSyncModal = () => {
+  localStorage.removeItem(SYNC_CFG_KEY);
+  localStorage.removeItem(PRIVATE_DECK_KEY);
+  privateCards = [];
+  rebuildAllCards();
+  document.getElementById('cfg-token').value = '';
+  document.getElementById('cfg-status').textContent = 'Cloud-Sync getrennt (lokaler Stand bleibt).';
+  setSyncBtnState('Sync');
+};
+
+function rebuildAllCards() {
+  const merged = [];
+  const seen = new Set();
+  for (const c of [...publicCards, ...privateCards]) {
+    if (!c?.id || seen.has(c.id)) continue;
+    seen.add(c.id);
+    merged.push(c);
+  }
+  allCards = merged;
+  const sel = document.getElementById('cat-filter');
+  const prev = sel.value;
+  const cats = [...new Set(allCards.map(c => c.category))].sort();
+  sel.innerHTML = `<option value="ALL">Alle (${allCards.length})</option>` +
+    cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  updateModalStats();
+}
+
+async function fetchCards(forceNetwork = false) {
+  const res = await fetch('./cards.json', forceNetwork ? { cache: 'no-store' } : {});
+  publicCards = await res.json();
+  rebuildAllCards();
+}
+
+window.syncCards = async () => {
+  setSyncBtnState('Sync ↻');
+  try {
+    await fetchCards(true);
+    if (!getSyncCfg()) {
+      setSyncBtnState('Sync ✓', 'var(--green)');
+      setTimeout(() => setSyncBtnState('Sync'), 2000);
+      window.openSyncModal();
+      return;
+    }
+    await syncWithGist(true);
+  } catch {
+    setSyncBtnState('Offline', 'var(--red)');
+  }
+};
+
+function pickNext() {
+  const filter = document.getElementById('cat-filter').value;
+  const pool = filter === 'ALL' ? allCards : allCards.filter(c => c.category === filter);
+  if (!pool.length) return null;
+  const now = Date.now();
+  const due = pool.filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== current?.id)
+    .sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
+  if (due.length) return due[0];
+
+  const unseen = pool.filter(c => !state.cards?.[c.id]?.reps && c.id !== current?.id);
+  if (unseen.length) return unseen[Math.floor(Math.random() * unseen.length)];
+
+  const sorted = [...pool].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
+  return sorted.find(c => c.id !== current?.id) || sorted[0];
+}
+
+function renderCard(card) {
+  current = card;
+  answered = false;
+  usedHint = false;
+  if (!card) return;
+  document.getElementById('c-meta').textContent = `${card.category} · ${card.cefr}`;
+  document.getElementById('hint-box').innerHTML = '';
+  document.getElementById('feedback').className = 'feedback';
+  document.getElementById('btn-submit').style.display = 'inline-block';
+  document.getElementById('btn-next').style.display = 'none';
+
+  const parts = card.sentence.split('____');
+  const box = document.getElementById('sentence-box');
+  box.innerHTML = '';
+  box.appendChild(document.createTextNode(parts[0] || ''));
+  const inp = document.createElement('input');
+  inp.id = 'cloze-input';
+  inp.className = 'cloze-input';
+  inp.autocomplete = 'off';
+  inp.autocapitalize = 'none';
+  inp.spellcheck = false;
+  inp.placeholder = '…';
+  box.appendChild(inp);
+  box.appendChild(document.createTextNode(parts[1] || ''));
+  inp.focus();
+}
+
+window.onFilterChange = () => renderCard(pickNext());
+window.loadNext = () => renderCard(pickNext());
+window.showHint = () => {
+  if (!current) return;
+  usedHint = true;
+  const el = document.getElementById('hint-box');
+  el.textContent = 'Hinweis: ';
+  const sp = document.createElement('span');
+  sp.textContent = current.hint;
+  el.appendChild(sp);
+  document.getElementById('cloze-input')?.focus();
+};
+window.showTrans = () => {
+  if (!current) return;
+  usedHint = true;
+  const el = document.getElementById('hint-box');
+  el.textContent = 'DE: ';
+  const sp = document.createElement('span');
+  sp.textContent = current.translation || current.hint;
+  el.appendChild(sp);
+  document.getElementById('cloze-input')?.focus();
+};
+
+window.submitAnswer = () => {
+  if (!current || answered) return;
+  const inp = document.getElementById('cloze-input');
+  const ans = (inp?.value || '').trim();
+  if (!ans) return;
+  const exp = current.target.trim();
+  const aLow = ans.toLowerCase();
+  const eLow = exp.toLowerCase();
+
+  let ok = false, rating = Rating.Again, ratingName = 'Again', errType = current.category, fbText = `✗ ${exp}`;
+  if (aLow === eLow) {
+    ok = true;
+    rating = usedHint ? Rating.Hard : Rating.Good;
+    ratingName = usedHint ? 'Hard' : 'Good';
+    errType = 'none';
+    fbText = `✓ ${exp}`;
+  } else if (stripAccents(aLow) === stripAccents(eLow)) {
+    ok = true;
+    rating = Rating.Hard;
+    ratingName = 'Hard';
+    errType = 'Akzent';
+    fbText = `~ ${exp} (Akzent)`;
+  }
+
+  const prev = state.cards?.[current.id];
+  const updated = reviewCard(prev, rating);
+  if (!state.cards) state.cards = {};
+  if (!state.reviews) state.reviews = [];
+  state.cards[current.id] = updated;
+  state.reviews.unshift({ id: current.id, cat: current.category, ok, errType, ts: Date.now() });
+  if (state.reviews.length > 300) state.reviews.length = 300;
+  saveState();
+  if (getSyncCfg()) syncWithGist(true).catch(() => {});
+
+  answered = true;
+  if (inp) {
+    inp.disabled = true;
+    inp.classList.add(ok ? 'ok' : 'err');
+  }
+  const fb = document.getElementById('feedback');
+  fb.className = 'feedback ' + (ok ? 'ok' : 'err');
+  document.getElementById('fb-text').textContent = fbText;
+  const rPct = Math.round((retrievability(updated) ?? 1) * 100);
+  document.getElementById('fb-meta').textContent = `FSRS: ${ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
+  document.getElementById('btn-submit').style.display = 'none';
+  document.getElementById('btn-next').style.display = 'inline-block';
+  updateModalStats();
+};
+
+window.exportProgress = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `spanisch_fsrs_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+};
+window.importProgress = (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      state = JSON.parse(rd.result);
+      saveState();
+      updateModalStats();
+      renderCard(pickNext());
+    } catch {}
+  };
+  rd.readAsText(f);
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (answered) window.loadNext(); else window.submitAnswer();
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && getSyncCfg() && Date.now() - lastSyncAt > 15000) {
+    syncWithGist(false);
+  }
+});
+
+applyTheme();
+await fetchCards();
+if (getSyncCfg()) await syncWithGist(false);
+updateModalStats();
+renderCard(pickNext());
+</script>
+</body>
+</html>

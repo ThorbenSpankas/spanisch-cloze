@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="darkreader-lock">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" id="meta-theme-color" content="#eae5d7">
+<title>Spanisch Cloze</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --bg2: #24283b;
+    --bg3: #292e42;
+    --fg: #c0caf5;
+    --sentence-fg: #d5ddff;
+    --muted: #7882ab;
+    --blue: #7aa2f7;
+    --btn-primary-fg: #13141c;
+    --green: #9ece6a;
+    --yellow: #e0af68;
+    --red: #f7768e;
+    --purple: #bb9af7;
+    --cyan: #7dcfff;
+    --border: #3b4261;
+    --shadow: 0 10px 30px rgba(0,0,0,0.28);
+    --ok-bg: rgba(158,206,106,0.12);
+    --mid-bg: rgba(224,175,104,0.12);
+    --err-bg: rgba(247,118,142,0.14);
+    --focus-ring: rgba(187,154,247,0.25);
+    --btn-hover-filter: brightness(1.12);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #eae5d7;
+      --bg2: #f4f0e4;
+      --bg3: #dfdacb;
+      --fg: #1a1917;
+      --sentence-fg: #000000;
+      --muted: #33312e;
+      --blue: #0f3a73;
+      --btn-primary-fg: #f4f0e4;
+      --green: #265208;
+      --yellow: #6e4b00;
+      --red: #8c1810;
+      --purple: #7d1a52;
+      --cyan: #08524c;
+      --border: #cbc5b4;
+      --shadow: 0 4px 16px rgba(26,25,23,0.06);
+      --ok-bg: rgba(38,82,8,0.10);
+      --mid-bg: rgba(110,75,0,0.10);
+      --err-bg: rgba(140,24,16,0.09);
+      --focus-ring: rgba(15,58,115,0.18);
+      --btn-hover-filter: brightness(0.94);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #eae5d7;
+    --bg2: #f4f0e4;
+    --bg3: #dfdacb;
+    --fg: #1a1917;
+    --sentence-fg: #000000;
+    --muted: #33312e;
+    --blue: #0f3a73;
+    --btn-primary-fg: #f4f0e4;
+    --green: #265208;
+    --yellow: #6e4b00;
+    --red: #8c1810;
+    --purple: #7d1a52;
+    --cyan: #08524c;
+    --border: #cbc5b4;
+    --shadow: 0 4px 16px rgba(26,25,23,0.06);
+    --ok-bg: rgba(38,82,8,0.10);
+    --mid-bg: rgba(110,75,0,0.10);
+    --err-bg: rgba(140,24,16,0.09);
+    --focus-ring: rgba(15,58,115,0.18);
+    --btn-hover-filter: brightness(0.94);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .shell { max-width: 640px; width: 100%; margin: 0 auto; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 0 4px;
+    gap: 12px;
+  }
+  .brand { font-size: 1rem; font-weight: 700; color: var(--muted); letter-spacing: 0.01em; }
+  .top-actions { display: flex; gap: 8px; align-items: center; }
+  .pill {
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .pill:hover { filter: var(--btn-hover-filter); }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: var(--shadow);
+  }
+  @media (max-width: 600px) {
+    body { padding: 16px; }
+    .card { padding: 22px; }
+  }
+
+  .meta-line { font-size: 0.8rem; color: var(--muted); font-weight: 500; margin-bottom: 12px; }
+  .sentence-box {
+    font-size: 1.5rem;
+    line-height: 1.75;
+    margin: 6px 0 18px;
+    color: var(--sentence-fg);
+    font-weight: 500;
+  }
+  .cloze-input {
+    font-family: inherit;
+    font-size: 1.4rem;
+    font-weight: 700;
+    background: var(--bg);
+    color: var(--blue);
+    border: 2px solid var(--blue);
+    border-radius: 10px;
+    padding: 3px 12px;
+    width: 170px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.15s, width 0.15s;
+  }
+  .cloze-input::placeholder { color: var(--muted); opacity: 0.65; }
+  .cloze-input:focus { border-color: var(--purple); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .cloze-input.ok { border-color: var(--green); color: var(--green); }
+  .cloze-input.err { border-color: var(--red); color: var(--red); }
+
+  .hint-box { font-size: 0.92rem; color: var(--muted); min-height: 22px; margin-bottom: 16px; }
+  .hint-box span { color: var(--yellow); font-weight: 600; }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    background: var(--bg3);
+    color: var(--fg);
+    transition: 0.15s;
+  }
+  button:hover { filter: var(--btn-hover-filter); }
+  button.primary { background: var(--blue); color: var(--btn-primary-fg); border-color: var(--blue); }
+  button.primary:disabled { opacity: 0.5; cursor: wait; }
+
+  .feedback {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    display: none;
+    font-size: 0.96rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+  }
+  .feedback.ok { display: block; background: var(--ok-bg); border-color: var(--green); color: var(--green); }
+  .feedback.err { display: block; background: var(--err-bg); border-color: var(--red); color: var(--red); }
+  .fb-meta { font-size: 0.78rem; font-weight: 500; color: var(--muted); margin-top: 4px; }
+
+  .kbd {
+    font-family: monospace;
+    font-size: 0.74rem;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <header>
+    <span class="brand">Spanisch</span>
+    <div class="top-actions">
+      <button id="btn-sync" class="pill" onclick="triggerSync(false)" title="Mit iPhone synchronisieren">Sync</button>
+      <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()" title="Light / Dark Mode umschalten">Light</button>
+    </div>
+  </header>
+
+  <main class="card">
+    <div class="meta-line" id="c-meta">Lädt…</div>
+    <div class="sentence-box" id="sentence-box">Lade neuen Satz…</div>
+    <div class="hint-box" id="hint-box"></div>
+
+    <div class="actions">
+      <button class="primary" id="btn-submit" onclick="submitAnswer()">Prüfen <span class="kbd">Enter</span></button>
+      <button id="btn-hint" onclick="showHint()">Hinweis <span class="kbd">H</span></button>
+      <button id="btn-trans" onclick="showTrans()">Übersetzung <span class="kbd">T</span></button>
+      <button id="btn-next" onclick="loadNext()" style="display:none">Nächster Satz <span class="kbd">Enter</span></button>
+    </div>
+
+    <div class="feedback" id="feedback">
+      <div id="fb-text"></div>
+      <div class="fb-meta" id="fb-meta"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+let current = null;
+let nextPrefetch = null;
+let answered = false;
+let usedHint = false;
+let lastSyncAt = 0;
+
+async function fetchCard(excludeId) {
+  const params = new URLSearchParams();
+  if (excludeId) params.set('exclude_id', excludeId);
+  const q = params.toString() ? '?' + params.toString() : '';
+  const r = await fetch('/api/next' + q);
+  return await r.json();
+}
+
+function renderCard(card) {
+  current = card;
+  answered = false;
+  usedHint = false;
+  document.getElementById('c-meta').textContent = `${card.category} · ${card.cefr}`;
+  document.getElementById('hint-box').innerHTML = '';
+  document.getElementById('feedback').className = 'feedback';
+  document.getElementById('btn-submit').style.display = 'inline-block';
+  document.getElementById('btn-next').style.display = 'none';
+
+  const parts = card.sentence.split('____');
+  const box = document.getElementById('sentence-box');
+  box.innerHTML = '';
+  box.appendChild(document.createTextNode(parts[0] || ''));
+  const inp = document.createElement('input');
+  inp.id = 'cloze-input';
+  inp.className = 'cloze-input';
+  inp.autocomplete = 'off';
+  inp.spellcheck = false;
+  inp.placeholder = '…';
+  box.appendChild(inp);
+  box.appendChild(document.createTextNode(parts[1] || ''));
+  inp.focus();
+
+  nextPrefetch = fetchCard(card.concept_id).catch(() => null);
+}
+
+function showHint() {
+  if (!current) return;
+  usedHint = true;
+  const el = document.getElementById('hint-box');
+  el.textContent = 'Hinweis: ';
+  const sp = document.createElement('span');
+  sp.textContent = current.hint;
+  el.appendChild(sp);
+  document.getElementById('cloze-input')?.focus();
+}
+
+function showTrans() {
+  if (!current) return;
+  usedHint = true;
+  const el = document.getElementById('hint-box');
+  el.textContent = 'DE: ';
+  const sp = document.createElement('span');
+  sp.textContent = current.translation || current.hint;
+  el.appendChild(sp);
+  document.getElementById('cloze-input')?.focus();
+}
+
+async function submitAnswer() {
+  if (!current || answered) return;
+  const inp = document.getElementById('cloze-input');
+  const val = (inp ? inp.value : '').trim();
+  if (!val) return;
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+
+  const r = await fetch('/api/answer', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      concept_id: current.concept_id,
+      sentence: current.sentence,
+      expected: current.expected,
+      user_answer: val,
+      used_hint: usedHint,
+      use_llm: false,
+    }),
+  });
+  const res = await r.json();
+  btn.disabled = false;
+  answered = true;
+
+  if (inp) {
+    inp.disabled = true;
+    inp.classList.add(res.is_correct ? 'ok' : 'err');
+  }
+  const fb = document.getElementById('feedback');
+  fb.className = 'feedback ' + (res.is_correct ? 'ok' : 'err');
+  document.getElementById('fb-text').textContent = res.feedback;
+  document.getElementById('fb-meta').textContent =
+    `FSRS: ${res.rating} · ${res.stability_days}d · R=${res.retrievability}%`;
+
+  document.getElementById('btn-submit').style.display = 'none';
+  document.getElementById('btn-next').style.display = 'inline-block';
+}
+
+async function loadNext() {
+  const card = (nextPrefetch ? await nextPrefetch : null) || await fetchCard(current ? current.concept_id : null);
+  nextPrefetch = null;
+  renderCard(card);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (answered) loadNext(); else submitAnswer();
+  } else if (document.activeElement?.id !== 'cloze-input') {
+    if (e.key.toLowerCase() === 'h') showHint();
+    if (e.key.toLowerCase() === 't') showTrans();
+  }
+});
+
+function isLightActive() {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light') return true;
+  if (saved === 'dark') return false;
+  return window.matchMedia('(prefers-color-scheme: light)').matches;
+}
+
+function applyTheme() {
+  const saved = localStorage.getItem('theme');
+  const root = document.documentElement;
+  if (saved === 'light' || saved === 'dark') {
+    root.setAttribute('data-theme', saved);
+  } else {
+    root.removeAttribute('data-theme');
+  }
+  const light = isLightActive();
+  const btn = document.getElementById('btn-theme-toggle');
+  if (btn) btn.textContent = light ? 'Light' : 'Dark';
+  const metaTheme = document.getElementById('meta-theme-color');
+  if (metaTheme) metaTheme.setAttribute('content', light ? '#eae5d7' : '#1a1b26');
+}
+
+function toggleTheme() {
+  localStorage.setItem('theme', isLightActive() ? 'dark' : 'light');
+  applyTheme();
+}
+
+async function triggerSync(silent = false) {
+  const b = document.getElementById('btn-sync');
+  if (b && !silent) {
+    b.textContent = 'Sync ↻';
+    b.style.color = 'var(--muted)';
+    b.style.borderColor = 'var(--border)';
+  }
+  try {
+    const r = await fetch('/api/sync', { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) {
+      lastSyncAt = Date.now();
+      if (b) {
+        b.textContent = 'Sync ✓';
+        b.style.color = 'var(--green)';
+        b.style.borderColor = 'var(--border)';
+        b.title = `${d.total_deck_cards || '?'} Karten im Deck · ${d.cards_total} gelernt · ${d.reviews_total} Reviews · Sync ${new Date().toLocaleTimeString()}`;
+      }
+    } else if (b && !silent) {
+      b.textContent = 'Sync !';
+      b.style.color = 'var(--red)';
+      b.title = d.error || 'Sync fehlgeschlagen';
+    }
+  } catch (e) {
+    if (b && !silent) {
+      b.textContent = 'Sync !';
+      b.style.color = 'var(--red)';
+    }
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - lastSyncAt > 15000) {
+    triggerSync(true);
+  }
+});
+
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+applyTheme();
+loadNext();
+triggerSync(true);
+</script>
+</body>
+</html>

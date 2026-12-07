@@ -1,0 +1,11 @@
+[
+  {
+    "id": "unterricht_demo_1",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "aprovechar",
+    "hint": "nutzen / ausnutzen",
+    "sentence": "Vamos a ____ el buen tiempo para dar un paseo por el Retiro.",
+    "translation": "Wir nutzen das schöne Wetter für einen Spaziergang durch den Retiro."
+  }
+]

@@ -1,0 +1,32 @@
+# Spanisch Cloze · FSRS
+
+Minimalistischer Spanisch-Lückentext-Trainer (A2–C1) mit Anki-FSRS Spaced Repetition, Omarchy Light/Dark Themes, iPhone-16-PWA über GitHub Pages und privatem Cloud-Sync.
+
+## Architektur (Öffentlich vs. Privat)
+- **Dieses öffentliche GitHub-Repo (`main`):** Enthält ausschließlich die Web-App (`docs/`) sowie Thorbens eigene kuratierte und Unterrichts-Karten ([`docs/cards.json`](docs/cards.json), [`custom_cards.json`](custom_cards.json)).
+- **Privates Secret GitHub Gist:** Speichert sowohl das private Kurs-Deck (`spanisch_private_deck.json`) als auch den automatischen Laptop ↔ iPhone FSRS-Lernfortschritt (`spanisch_fsrs_sync.json`). Beide liegen **nicht** im öffentlichen Repo.
+
+## iPhone 16 Web-App
+- Live-URL: `https://thorbenspankas.github.io/spanisch-cloze/`
+- In Safari öffnen → **Teilen → Zum Home-Bildschirm** (Offline-Cache inkl. privatem Deck).
+- Einmalig über **⚙** mit deiner `Gist-ID` + GitHub Token (nur `gist`-Recht) verbinden — danach syncen Karten und FSRS-Reviews automatisch.
+
+## Neue Vokabeln & Unterrichts-Notizen ergänzen (für Dot / ChatGPT / Agents)
+Siehe auch [`AGENTS.md`](AGENTS.md). Neue Karten aus Unterrichtsfotos gehören ausschließlich in [`custom_cards.json`](custom_cards.json):
+
+```json
+{
+  "id": "unterricht_2026_12_07_01",
+  "category": "Unterricht",
+  "cefr": "B2",
+  "target": "aprovechar",
+  "hint": "nutzen / ausnutzen",
+  "sentence": "Vamos a ____ el buen tiempo para dar un paseo.",
+  "translation": "Wir nutzen das schöne Wetter für einen Spaziergang."
+}
+```
+
+### So läuft der automatische Sync danach
+1. Du pusht die ergänzte `custom_cards.json` auf `main`.
+2. Die GitHub Action [`.github/workflows/build-cards.yml`](.github/workflows/build-cards.yml) übernimmt neue Einträge automatisch nach `docs/cards.json` für das iPhone.
+3. Der Laptop zieht `custom_cards.json` beim nächsten Sync automatisch direkt in seine lokale SQLite-Datenbank (`sync_gist.py`), und dein FSRS-Stand bleibt über das private Gist auf beiden Geräten synchron.

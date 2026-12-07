@@ -1,0 +1,18 @@
+{
+  "name": "Spanisch Cloze · FSRS",
+  "short_name": "Spanisch",
+  "description": "Spanisch Lückentext-Trainer mit Anki FSRS Spaced Repetition",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a1b26",
+  "theme_color": "#1a1b26",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+spanisch_fsrs.db
+import_all_local.py

@@ -1,0 +1,52 @@
+name: Rebuild cards.json on custom_cards update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'custom_cards.json'
+      - 'export_static.py'
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge custom_cards.json into docs/cards.json
+        run: |
+          python3 - <<'EOF'
+          import json
+          from pathlib import Path
+
+          cards_path = Path("docs/cards.json")
+          custom_path = Path("custom_cards.json")
+          cards = json.loads(cards_path.read_text(encoding="utf-8")) if cards_path.exists() else []
+          seen = {c["id"] for c in cards}
+          added = 0
+          for idx, item in enumerate(json.loads(custom_path.read_text(encoding="utf-8"))):
+              slug = item.get("id") or f"custom_{idx}_{item['target'].lower()}"
+              if slug in seen or "____" not in item.get("sentence", ""):
+                  continue
+              seen.add(slug)
+              cards.append({
+                  "id": slug,
+                  "category": item.get("category", "Unterricht"),
+                  "cefr": item.get("cefr", "B1"),
+                  "target": item["target"].strip(),
+                  "hint": item.get("hint", "").strip(),
+                  "sentence": item["sentence"].strip(),
+                  "translation": item.get("translation", item.get("hint", "")).strip(),
+              })
+              added += 1
+          if added:
+              cards_path.write_text(json.dumps(cards, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          print(f"Added {added} new cards -> total {len(cards)}")
+          EOF
+      - name: Commit updated docs/cards.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git diff --quiet docs/cards.json || (git add docs/cards.json && git commit -m "chore: sync custom_cards into docs/cards.json" && git push)
