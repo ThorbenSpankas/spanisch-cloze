@@ -231,16 +231,33 @@ class AnswerIn(BaseModel):
 ARCHIVE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_")
 SOLID_STABILITY = 1.5
 UNLOCK_RATIO = 0.75
+NODE_UNSTABLE_CAP = 4
+MAX_ACTIVE_GRAMMAR = 2
 ARCHIVE_BATCH_SIZE = 50
-STAGE_LABELS = {
-    1: "Basis & Dialog",
-    2: "Pronomen, Perfekt & A2",
-    3: "Zeiten, Imperativ & Por/Para",
-    4: "Satzbausteine B1 & Alltag",
-    5: "Subjuntivo, Indirekte Rede & C1",
-    6: "Notizen A2–B1",
-    7: "Notizen B2–C1",
-}
+
+CORE_NODES: list[tuple[str, str, str, tuple[str, ...]]] = [
+    ("g_ser", "G", "Sein & Fragen", ()),
+    ("g_pres", "G", "Top-Verben Präsens", ()),
+    ("g_periph", "G", "Periphrasen", ("g_pres",)),
+    ("g_pron", "G", "Pronomen & Gustar", ("g_pres",)),
+    ("g_perf", "G", "Perfekt", ("g_pres",)),
+    ("g_por", "G", "Por/Para & Raum", ("g_ser",)),
+    ("g_past", "G", "Indefinido vs. Imperfecto", ("g_pres",)),
+    ("g_fut", "G", "Futuro & Condicional", ("g_pres",)),
+    ("g_imp", "G", "Imperativ", ("g_pres", "g_pron")),
+    ("g_plusc", "G", "Pluscuamperfecto & Indirekt", ("g_perf", "g_past")),
+    ("g_subj", "G", "Subjuntivo & Si-Sätze", ("g_pres", "g_past", "g_fut")),
+    ("g_c1", "G", "C1 Grammatik", ("g_subj", "g_plusc")),
+    ("w_a1", "W", "Wortschatz A1", ()),
+    ("w_a2", "W", "Wortschatz A2", ("w_a1",)),
+    ("w_b1", "W", "Wortschatz B1–B2", ("w_a2",)),
+    ("c_a2", "C", "Dialog & Chunks A1–A2", ()),
+    ("c_b1", "C", "Chunks & Alltag B1", ("c_a2",)),
+    ("c_b2", "C", "Chunks, Madrid & Business B2", ("c_b1",)),
+    ("n_a2", "N", "Notizen A2", ()),
+    ("n_b1", "N", "Notizen B1", ("n_a2",)),
+    ("n_b2", "N", "Notizen B2–C1", ("n_b1",)),
+]
 
 
 def is_archive_slug(slug: str) -> bool:
@@ -259,43 +276,54 @@ def _is_solid(row: sqlite3.Row) -> bool:
     return int(row["reps"] or 0) > 0 and _card_stability(row) >= SOLID_STABILITY
 
 
-def _core_stage(slug: str, cefr: str) -> int:
-    if (
-        slug.startswith(("ck_01_", "ck_02_", "ck_03_", "ck_04_", "ser_"))
-        or (slug.startswith("chunk_") and cefr in ("A1", "A2"))
-        or (slug.startswith("freq_") and cefr == "A1")
-    ):
-        return 1
-    if slug.startswith(("ck_05_", "ck_06_", "pronomen_", "reflexiv_")) or (
-        slug.startswith("freq_") and cefr == "A2"
-    ):
-        return 2
-    if slug.startswith(
-        (
-            "ck_07_",
-            "ck_09_",
-            "ck_10_",
-            "ck_11_",
-            "imperfecto_",
-            "indefinido_",
-            "condicional_",
-            "por_",
-            "para_",
-            "konnektor_",
-        )
-    ) or slug.startswith("freq_"):
-        return 3
+def _is_unstable(row: sqlite3.Row) -> bool:
+    return int(row["reps"] or 0) > 0 and _card_stability(row) < SOLID_STABILITY
+
+
+def _core_node(slug: str, category: str, cefr: str) -> str:
+    if slug.startswith(("ck_01_", "ser_")):
+        return "g_ser"
+    if slug.startswith("ck_02_"):
+        return "g_pres"
+    if slug.startswith("ck_03_"):
+        return "g_periph"
+    if slug.startswith(("ck_05_", "pronomen_", "reflexiv_")):
+        return "g_pron"
+    if slug.startswith("ck_06_"):
+        return "g_perf"
+    if slug.startswith(("ck_11_", "por_", "para_", "konnektor_")):
+        return "g_por"
+    if slug.startswith(("ck_07_", "imperfecto_", "indefinido_")):
+        return "g_past"
+    if slug.startswith(("ck_09_", "condicional_")):
+        return "g_fut"
+    if slug.startswith("ck_10_"):
+        return "g_imp"
+    if slug.startswith("ck_08_"):
+        return "g_plusc"
+    if slug.startswith(("ck_12_", "subjuntivo_")):
+        return "g_subj"
+    if slug.startswith("exp_") and category == "C1 Grammatik":
+        return "g_c1"
+    if slug.startswith("freq_") and cefr == "A1":
+        return "w_a1"
+    if slug.startswith("freq_") and cefr == "A2":
+        return "w_a2"
+    if slug.startswith("freq_"):
+        return "w_b1"
+    if slug.startswith("ck_04_") or (slug.startswith("chunk_") and cefr in ("A1", "A2")):
+        return "c_a2"
     if (
         slug.startswith(("chunk_", "exp_", "cv_", "vokabel_")) and cefr == "B1"
     ) or slug.startswith("unterricht_"):
-        return 4
-    if slug.startswith(("ck_08_", "ck_12_", "subjuntivo_")) or slug.startswith(
-        ("chunk_", "exp_", "cv_", "vokabel_")
-    ):
-        return 5
-    if slug.startswith("notizen_") and cefr in ("A1", "A2", "B1"):
-        return 6
-    return 7
+        return "c_b1"
+    if slug.startswith(("chunk_", "exp_", "cv_", "vokabel_")):
+        return "c_b2"
+    if slug.startswith("notizen_") and cefr in ("A1", "A2"):
+        return "n_a2"
+    if slug.startswith("notizen_") and cefr == "B1":
+        return "n_b1"
+    return "n_b2"
 
 
 def _archive_sort_key(row: sqlite3.Row) -> tuple[int, str]:
@@ -314,52 +342,139 @@ def _archive_sort_key(row: sqlite3.Row) -> tuple[int, str]:
     return (tier, row["slug"])
 
 
-def assign_stages(rows: list[sqlite3.Row]) -> dict[int, int]:
-    stage_map: dict[int, int] = {}
+def assign_nodes(rows: list[sqlite3.Row]) -> dict[int, str]:
+    node_map: dict[int, str] = {}
     archive_rows: list[sqlite3.Row] = []
     for row in rows:
         if is_archive_slug(row["slug"]):
             archive_rows.append(row)
         else:
-            stage_map[row["id"]] = _core_stage(row["slug"], row["cefr"])
+            node_map[row["id"]] = _core_node(row["slug"], row["category"], row["cefr"])
     archive_rows.sort(key=_archive_sort_key)
     for idx, row in enumerate(archive_rows):
-        stage_map[row["id"]] = 8 + idx // ARCHIVE_BATCH_SIZE
-    return stage_map
+        wave = idx // ARCHIVE_BATCH_SIZE
+        node_map[row["id"]] = f"a_{wave:02d}"
+    return node_map
 
 
-def compute_progression(
-    rows: list[sqlite3.Row], stage_map: dict[int, int]
+def compute_dag_state(
+    rows: list[sqlite3.Row], node_map: dict[int, str]
 ) -> dict[str, Any]:
-    unlocked = 1
-    max_stage = max(stage_map.values(), default=1)
-    stage_rows: list[sqlite3.Row] = []
-    solid_in_stage = 0
-    while unlocked < max_stage:
-        stage_rows = [r for r in rows if stage_map[r["id"]] == unlocked]
-        solid_in_stage = sum(1 for r in stage_rows if _is_solid(r))
-        unseen_so_far = sum(
-            1 for r in rows if stage_map[r["id"]] <= unlocked and int(r["reps"] or 0) == 0
+    grouped: dict[str, list[sqlite3.Row]] = {}
+    for row in rows:
+        grouped.setdefault(node_map[row["id"]], []).append(row)
+
+    nodes_meta: list[tuple[str, str, str, tuple[str, ...]]] = list(CORE_NODES)
+    archive_ids = sorted(nid for nid in grouped if nid.startswith("a_"))
+    for idx, aid in enumerate(archive_ids):
+        prereq = ("n_b2",) if idx == 0 else (archive_ids[idx - 1],)
+        nodes_meta.append((aid, "N", f"Archiv {idx + 1}", prereq))
+
+    stats: dict[str, dict[str, Any]] = {}
+    for order, (nid, track, label, prereqs) in enumerate(nodes_meta):
+        n_rows = grouped.get(nid, [])
+        total = len(n_rows)
+        seen = sum(1 for r in n_rows if int(r["reps"] or 0) > 0)
+        solid = sum(1 for r in n_rows if _is_solid(r))
+        unstable = sum(1 for r in n_rows if _is_unstable(r))
+        unseen = total - seen
+        mastered = (
+            total == 0
+            or (solid / total >= UNLOCK_RATIO)
+            or (unseen == 0 and solid / total >= 0.70)
         )
-        if (
-            (not stage_rows)
-            or (solid_in_stage / len(stage_rows) >= UNLOCK_RATIO)
-            or (unseen_so_far == 0)
-        ):
-            unlocked += 1
-        else:
-            break
-    stage_rows = [r for r in rows if stage_map[r["id"]] == unlocked]
-    solid_in_stage = sum(1 for r in stage_rows if _is_solid(r))
-    label = STAGE_LABELS.get(unlocked, f"Archiv-Welle {unlocked - 7}")
-    return {
-        "stage": unlocked,
-        "max_stage": max_stage,
-        "stage_label": label,
-        "stage_solid": solid_in_stage,
-        "stage_total": len(stage_rows),
-        "unlocked_cards": sum(1 for r in rows if stage_map[r["id"]] <= unlocked),
+        throttled = unstable >= NODE_UNSTABLE_CAP
+        stats[nid] = {
+            "id": nid,
+            "track": track,
+            "label": label,
+            "prereqs": prereqs,
+            "order": order,
+            "total": total,
+            "seen": seen,
+            "solid": solid,
+            "unstable": unstable,
+            "unseen": unseen,
+            "mastered": mastered,
+            "throttled": throttled,
+            "unlocked": False,
+        }
+
+    for st in stats.values():
+        st["unlocked"] = all(stats[p]["mastered"] for p in st["prereqs"])
+
+    # Active frontier per track
+    frontier: list[dict[str, Any]] = []
+    g_cands = sorted(
+        (
+            st
+            for st in stats.values()
+            if st["track"] == "G" and st["unlocked"] and st["unseen"] > 0
+        ),
+        key=lambda s: (s["throttled"], s["mastered"], not (s["seen"] > 0), s["order"]),
+    )
+    g_healthy = [s for s in g_cands if not s["throttled"]]
+    frontier.extend(g_healthy[:MAX_ACTIVE_GRAMMAR] if g_healthy else g_cands[:1])
+
+    for tr in ("W", "C", "N"):
+        t_cands = sorted(
+            (
+                st
+                for st in stats.values()
+                if st["track"] == tr and st["unlocked"] and st["unseen"] > 0
+            ),
+            key=lambda s: (s["throttled"], s["mastered"], not (s["seen"] > 0), s["order"]),
+        )
+        t_healthy = [s for s in t_cands if not s["throttled"]]
+        if t_healthy:
+            frontier.append(t_healthy[0])
+        elif t_cands:
+            frontier.append(t_cands[0])
+
+    healthy_frontier = [s for s in frontier if not s["throttled"]]
+    pick_nodes = healthy_frontier if healthy_frontier else sorted(
+        (s for s in stats.values() if s["unlocked"] and s["unseen"] > 0),
+        key=lambda s: (s["unstable"], s["order"]),
+    )
+
+    non_empty_core = [
+        stats[nid] for nid, _, _, _ in CORE_NODES if stats[nid]["total"] > 0
+    ]
+    mastered_core = sum(1 for st in non_empty_core if st["mastered"])
+    archive_mastered = sum(1 for aid in archive_ids if stats[aid]["mastered"])
+    throttled_labels = [
+        st["label"]
+        for st in stats.values()
+        if st["unlocked"] and st["unseen"] > 0 and st["throttled"]
+    ]
+
+    progress = {
+        "mastered_core": mastered_core,
+        "total_core": len(non_empty_core),
+        "archive_waves_mastered": archive_mastered,
+        "unlocked_cards": sum(
+            st["total"] for st in stats.values() if st["unlocked"] and st["total"] > 0
+        ),
         "total_cards": len(rows),
+        "active_nodes": [
+            {
+                "id": st["id"],
+                "track": st["track"],
+                "label": st["label"],
+                "solid": st["solid"],
+                "total": st["total"],
+                "unstable": st["unstable"],
+                "throttled": st["throttled"],
+            }
+            for st in frontier
+        ],
+        "throttled_nodes": throttled_labels,
+    }
+    return {
+        "stats": stats,
+        "frontier": frontier,
+        "pick_nodes": pick_nodes,
+        "progress": progress,
     }
 
 
@@ -371,15 +486,15 @@ def pick_next_concept(
     mode = "all" if plan == "all" else "auto"
     now_ts = datetime.now(timezone.utc).timestamp()
     all_rows = conn.execute("SELECT * FROM concepts").fetchall()
-    stage_map = assign_stages(all_rows)
-    prog = compute_progression(all_rows, stage_map)
+    node_map = assign_nodes(all_rows)
+    dag = compute_dag_state(all_rows, node_map)
+    prog = dag["progress"]
 
-    exclude_cat = next(
-        (r["category"] for r in all_rows if r["id"] == exclude_id),
-        None,
-    )
+    exclude_row = next((r for r in all_rows if r["id"] == exclude_id), None)
+    exclude_cat = exclude_row["category"] if exclude_row else None
+    exclude_node = node_map[exclude_id] if exclude_row else None
 
-    # 1. Overdue started cards first (across all unlocked/reviewed cards)
+    # 1. Overdue started cards first (strict FSRS across all started cards)
     overdue = sorted(
         (
             r
@@ -391,7 +506,7 @@ def pick_next_concept(
     if overdue:
         return overdue[0], prog
 
-    # 2. Interleaved i+1 unseen card
+    # 2. Async Multi-Track i+1 unseen card
     if mode == "all":
         unseen = [
             r for r in all_rows if int(r["reps"] or 0) == 0 and r["id"] != exclude_id
@@ -400,34 +515,35 @@ def pick_next_concept(
             diff_cat = [r for r in unseen if r["category"] != exclude_cat]
             return random.choice(diff_cat or unseen), prog
     else:
-        unseen = [
-            r
-            for r in all_rows
-            if int(r["reps"] or 0) == 0
-            and r["id"] != exclude_id
-            and stage_map[r["id"]] <= prog["stage"]
-        ]
-        if unseen:
-            stages = sorted({stage_map[r["id"]] for r in unseen})
-            earliest = stages[0]
-            frontier = stages[-1]
-            chosen_stage = (
-                frontier
-                if (frontier > earliest and random.random() < 0.25)
-                else earliest
+        pick_nodes = dag["pick_nodes"]
+        if pick_nodes:
+            cands = (
+                [s for s in pick_nodes if s["id"] != exclude_node]
+                if len(pick_nodes) > 1
+                else pick_nodes
             )
-            stage_cands = [r for r in unseen if stage_map[r["id"]] == chosen_stage]
-            diff_cat = [r for r in stage_cands if r["category"] != exclude_cat]
-            return random.choice(diff_cat or stage_cands), prog
+            weights = [2.0 if s["seen"] > 0 else 1.0 for s in cands]
+            chosen_node = random.choices(cands, weights=weights, k=1)[0]
+            node_unseen = [
+                r
+                for r in all_rows
+                if node_map[r["id"]] == chosen_node["id"]
+                and int(r["reps"] or 0) == 0
+                and r["id"] != exclude_id
+            ]
+            if node_unseen:
+                diff_cat = [r for r in node_unseen if r["category"] != exclude_cat]
+                return random.choice(diff_cat or node_unseen), prog
 
     # 3. Soonest due fallback within eligible pool
+    stats = dag["stats"]
     eligible = (
         all_rows
         if mode == "all"
         else [
             r
             for r in all_rows
-            if stage_map[r["id"]] <= prog["stage"] or int(r["reps"] or 0) > 0
+            if stats[node_map[r["id"]]]["unlocked"] or int(r["reps"] or 0) > 0
         ]
     ) or all_rows
     eligible_sorted = sorted(eligible, key=lambda r: float(r["due_ts"]))

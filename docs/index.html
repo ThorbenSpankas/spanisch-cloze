@@ -311,16 +311,32 @@ const PLAN_KEY = 'spanisch_study_plan';
 const ARCHIVE_PREFIXES = ['mt_', 'apkg_', 'master_', 'fill_', 'mta_'];
 const SOLID_STABILITY = 1.5;
 const UNLOCK_RATIO = 0.75;
+const NODE_UNSTABLE_CAP = 4;
+const MAX_ACTIVE_GRAMMAR = 2;
 const ARCHIVE_BATCH_SIZE = 50;
-const STAGE_LABELS = {
-  1: 'Basis & Dialog',
-  2: 'Pronomen, Perfekt & A2',
-  3: 'Zeiten, Imperativ & Por/Para',
-  4: 'Satzbausteine B1 & Alltag',
-  5: 'Subjuntivo, Indirekte Rede & C1',
-  6: 'Notizen A2–B1',
-  7: 'Notizen B2–C1',
-};
+const CORE_NODES = [
+  ['g_ser', 'G', 'Sein & Fragen', []],
+  ['g_pres', 'G', 'Top-Verben Präsens', []],
+  ['g_periph', 'G', 'Periphrasen', ['g_pres']],
+  ['g_pron', 'G', 'Pronomen & Gustar', ['g_pres']],
+  ['g_perf', 'G', 'Perfekt', ['g_pres']],
+  ['g_por', 'G', 'Por/Para & Raum', ['g_ser']],
+  ['g_past', 'G', 'Indefinido vs. Imperfecto', ['g_pres']],
+  ['g_fut', 'G', 'Futuro & Condicional', ['g_pres']],
+  ['g_imp', 'G', 'Imperativ', ['g_pres', 'g_pron']],
+  ['g_plusc', 'G', 'Pluscuamperfecto & Indirekt', ['g_perf', 'g_past']],
+  ['g_subj', 'G', 'Subjuntivo & Si-Sätze', ['g_pres', 'g_past', 'g_fut']],
+  ['g_c1', 'G', 'C1 Grammatik', ['g_subj', 'g_plusc']],
+  ['w_a1', 'W', 'Wortschatz A1', []],
+  ['w_a2', 'W', 'Wortschatz A2', ['w_a1']],
+  ['w_b1', 'W', 'Wortschatz B1–B2', ['w_a2']],
+  ['c_a2', 'C', 'Dialog & Chunks A1–A2', []],
+  ['c_b1', 'C', 'Chunks & Alltag B1', ['c_a2']],
+  ['c_b2', 'C', 'Chunks, Madrid & Business B2', ['c_b1']],
+  ['n_a2', 'N', 'Notizen A2', []],
+  ['n_b1', 'N', 'Notizen B1', ['n_a2']],
+  ['n_b2', 'N', 'Notizen B2–C1', ['n_b1']],
+];
 const GIST_FILENAME = 'spanisch_fsrs_sync.json';
 const PRIVATE_DECK_FILE = 'spanisch_private_deck.json';
 let publicCards = [];
@@ -343,30 +359,33 @@ function isCardSolid(id) {
   return Number(c?.reps || 0) > 0 && Number(c?.stability || 0) >= SOLID_STABILITY;
 }
 
-function coreStage(id, cefr) {
-  if (
-    /^(ck_01_|ck_02_|ck_03_|ck_04_|ser_)/.test(id) ||
-    (id.startsWith('chunk_') && (cefr === 'A1' || cefr === 'A2')) ||
-    (id.startsWith('freq_') && cefr === 'A1')
-  ) return 1;
-  if (
-    /^(ck_05_|ck_06_|pronomen_|reflexiv_)/.test(id) ||
-    (id.startsWith('freq_') && cefr === 'A2')
-  ) return 2;
-  if (
-    /^(ck_07_|ck_09_|ck_10_|ck_11_|imperfecto_|indefinido_|condicional_|por_|para_|konnektor_)/.test(id) ||
-    id.startsWith('freq_')
-  ) return 3;
-  if (
-    (/^(chunk_|exp_|cv_|vokabel_)/.test(id) && cefr === 'B1') ||
-    id.startsWith('unterricht_')
-  ) return 4;
-  if (
-    /^(ck_08_|ck_12_|subjuntivo_)/.test(id) ||
-    /^(chunk_|exp_|cv_|vokabel_)/.test(id)
-  ) return 5;
-  if (id.startsWith('notizen_') && (cefr === 'A1' || cefr === 'A2' || cefr === 'B1')) return 6;
-  return 7;
+function isCardUnstable(id) {
+  const c = state.cards?.[id];
+  return Number(c?.reps || 0) > 0 && Number(c?.stability || 0) < SOLID_STABILITY;
+}
+
+function coreNode(id, category, cefr) {
+  if (/^(ck_01_|ser_)/.test(id)) return 'g_ser';
+  if (id.startsWith('ck_02_')) return 'g_pres';
+  if (id.startsWith('ck_03_')) return 'g_periph';
+  if (/^(ck_05_|pronomen_|reflexiv_)/.test(id)) return 'g_pron';
+  if (id.startsWith('ck_06_')) return 'g_perf';
+  if (/^(ck_11_|por_|para_|konnektor_)/.test(id)) return 'g_por';
+  if (/^(ck_07_|imperfecto_|indefinido_)/.test(id)) return 'g_past';
+  if (/^(ck_09_|condicional_)/.test(id)) return 'g_fut';
+  if (id.startsWith('ck_10_')) return 'g_imp';
+  if (id.startsWith('ck_08_')) return 'g_plusc';
+  if (/^(ck_12_|subjuntivo_)/.test(id)) return 'g_subj';
+  if (id.startsWith('exp_') && category === 'C1 Grammatik') return 'g_c1';
+  if (id.startsWith('freq_') && cefr === 'A1') return 'w_a1';
+  if (id.startsWith('freq_') && cefr === 'A2') return 'w_a2';
+  if (id.startsWith('freq_')) return 'w_b1';
+  if (id.startsWith('ck_04_') || (id.startsWith('chunk_') && (cefr === 'A1' || cefr === 'A2'))) return 'c_a2';
+  if ((/^(chunk_|exp_|cv_|vokabel_)/.test(id) && cefr === 'B1') || id.startsWith('unterricht_')) return 'c_b1';
+  if (/^(chunk_|exp_|cv_|vokabel_)/.test(id)) return 'c_b2';
+  if (id.startsWith('notizen_') && (cefr === 'A1' || cefr === 'A2')) return 'n_a2';
+  if (id.startsWith('notizen_') && cefr === 'B1') return 'n_b1';
+  return 'n_b2';
 }
 
 function archiveTier(c) {
@@ -377,12 +396,12 @@ function archiveTier(c) {
   return 4;
 }
 
-function assignStages(cards) {
-  const stageMap = new Map();
+function assignNodes(cards) {
+  const nodeMap = new Map();
   const archive = [];
   for (const c of cards) {
     if (isArchiveId(c.id)) archive.push(c);
-    else stageMap.set(c.id, coreStage(c.id, c.cefr));
+    else nodeMap.set(c.id, coreNode(c.id, c.category, c.cefr));
   }
   archive.sort((a, b) => {
     const td = archiveTier(a) - archiveTier(b);
@@ -390,41 +409,97 @@ function assignStages(cards) {
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
   for (let i = 0; i < archive.length; i++) {
-    stageMap.set(archive[i].id, 8 + Math.floor(i / ARCHIVE_BATCH_SIZE));
+    const wave = Math.floor(i / ARCHIVE_BATCH_SIZE);
+    nodeMap.set(archive[i].id, `a_${String(wave).padStart(2, '0')}`);
   }
-  return stageMap;
+  return nodeMap;
 }
 
-function computeProgression(cards) {
-  const stageMap = assignStages(cards);
-  let maxStage = 1;
-  for (const st of stageMap.values()) {
-    if (st > maxStage) maxStage = st;
+function compareNodePriority(a, b) {
+  if (a.throttled !== b.throttled) return a.throttled ? 1 : -1;
+  if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
+  const aStarted = a.seen > 0;
+  const bStarted = b.seen > 0;
+  if (aStarted !== bStarted) return aStarted ? -1 : 1;
+  return a.order - b.order;
+}
+
+function computeDagState(cards) {
+  const nodeMap = assignNodes(cards);
+  const grouped = new Map();
+  for (const c of cards) {
+    const nid = nodeMap.get(c.id);
+    if (!grouped.has(nid)) grouped.set(nid, []);
+    grouped.get(nid).push(c);
   }
-  let unlocked = 1;
-  while (unlocked < maxStage) {
-    const stageCards = cards.filter(c => stageMap.get(c.id) === unlocked);
-    const solidCount = stageCards.filter(c => isCardSolid(c.id)).length;
-    const unseenSoFar = cards.filter(
-      c => stageMap.get(c.id) <= unlocked && !Number(state.cards?.[c.id]?.reps || 0)
-    ).length;
-    if (!stageCards.length || solidCount / stageCards.length >= UNLOCK_RATIO || unseenSoFar === 0) {
-      unlocked += 1;
-    } else {
-      break;
-    }
+
+  const nodesMeta = CORE_NODES.map(n => [...n]);
+  const archiveIds = [...grouped.keys()].filter(k => k.startsWith('a_')).sort();
+  for (let idx = 0; idx < archiveIds.length; idx++) {
+    const aid = archiveIds[idx];
+    const prereq = idx === 0 ? ['n_b2'] : [archiveIds[idx - 1]];
+    nodesMeta.push([aid, 'N', `Archiv ${idx + 1}`, prereq]);
   }
-  const stageCards = cards.filter(c => stageMap.get(c.id) === unlocked);
-  const stageSolid = stageCards.filter(c => isCardSolid(c.id)).length;
+
+  const stats = new Map();
+  nodesMeta.forEach(([nid, track, label, prereqs], order) => {
+    const nCards = grouped.get(nid) || [];
+    const total = nCards.length;
+    const seen = nCards.filter(c => Number(state.cards?.[c.id]?.reps || 0) > 0).length;
+    const solid = nCards.filter(c => isCardSolid(c.id)).length;
+    const unstable = nCards.filter(c => isCardUnstable(c.id)).length;
+    const unseen = total - seen;
+    const mastered = total === 0 || (solid / total >= UNLOCK_RATIO) || (unseen === 0 && solid / total >= 0.70);
+    const throttled = unstable >= NODE_UNSTABLE_CAP;
+    stats.set(nid, {
+      id: nid, track, label, prereqs, order,
+      total, seen, solid, unstable, unseen, mastered, throttled, unlocked: false,
+    });
+  });
+
+  for (const st of stats.values()) {
+    st.unlocked = st.prereqs.every(p => stats.get(p)?.mastered);
+  }
+
+  const allStats = [...stats.values()];
+  const frontier = [];
+  const gCands = allStats
+    .filter(s => s.track === 'G' && s.unlocked && s.unseen > 0)
+    .sort(compareNodePriority);
+  const gHealthy = gCands.filter(s => !s.throttled);
+  frontier.push(...(gHealthy.length ? gHealthy.slice(0, MAX_ACTIVE_GRAMMAR) : gCands.slice(0, 1)));
+
+  for (const tr of ['W', 'C', 'N']) {
+    const tCands = allStats
+      .filter(s => s.track === tr && s.unlocked && s.unseen > 0)
+      .sort(compareNodePriority);
+    const tHealthy = tCands.filter(s => !s.throttled);
+    if (tHealthy.length) frontier.push(tHealthy[0]);
+    else if (tCands.length) frontier.push(tCands[0]);
+  }
+
+  const healthyFrontier = frontier.filter(s => !s.throttled);
+  const pickNodes = healthyFrontier.length
+    ? healthyFrontier
+    : allStats.filter(s => s.unlocked && s.unseen > 0).sort((a, b) => (a.unstable - b.unstable) || (a.order - b.order));
+
+  const nonEmptyCore = CORE_NODES.map(([nid]) => stats.get(nid)).filter(s => s.total > 0);
+  const masteredCore = nonEmptyCore.filter(s => s.mastered).length;
+  const archiveWavesMastered = archiveIds.filter(aid => stats.get(aid)?.mastered).length;
+  const unlockedCards = allStats.filter(s => s.unlocked && s.total > 0).reduce((acc, s) => acc + s.total, 0);
+  const throttledNodes = allStats.filter(s => s.unlocked && s.unseen > 0 && s.throttled).map(s => s.label);
+
   return {
-    stageMap,
-    stage: unlocked,
-    maxStage,
-    stageLabel: STAGE_LABELS[unlocked] || `Archiv-Welle ${unlocked - 7}`,
-    stageSolid,
-    stageTotal: stageCards.length,
-    unlockedCards: cards.filter(c => stageMap.get(c.id) <= unlocked).length,
+    nodeMap,
+    stats,
+    frontier,
+    pickNodes,
+    masteredCore,
+    totalCore: nonEmptyCore.length,
+    archiveWavesMastered,
+    unlockedCards,
     totalCards: cards.length,
+    throttledNodes,
   };
 }
 
@@ -434,13 +509,18 @@ function applyPlanUi() {
   const isAuto = studyPlan !== 'all';
   if (isAuto) {
     if (allCards.length) {
-      const prog = computeProgression(allCards);
-      const pct = prog.stageTotal ? Math.round((prog.stageSolid / prog.stageTotal) * 100) : 0;
-      btn.textContent = `Auto · S${prog.stage}`;
-      btn.title = `Stufe ${prog.stage} (${prog.stageLabel}): ${prog.stageSolid}/${prog.stageTotal} stabil (${pct}%) · Aktiv ${prog.unlockedCards}/${prog.totalCards} · Nächster Schub ab 75%`;
+      const prog = computeDagState(allCards);
+      btn.textContent = (prog.masteredCore >= prog.totalCore && prog.archiveWavesMastered > 0)
+        ? `Auto · +A${prog.archiveWavesMastered}`
+        : `Auto · ${prog.masteredCore}/${prog.totalCore}`;
+      const activeText = prog.frontier
+        .map(n => `${n.label} ${n.solid}/${n.total}${n.throttled ? ' ⏸' : ''}`)
+        .join(' · ');
+      const brakeText = prog.throttledNodes.length ? ` · Bremse: ${prog.throttledNodes.join(', ')}` : '';
+      btn.title = `Async-Tracks (${prog.masteredCore}/${prog.totalCore} Skills · ${prog.unlockedCards}/${prog.totalCards} aktiv): ${activeText}${brakeText}`;
     } else {
       btn.textContent = 'Auto';
-      btn.title = 'Automatisches i+1 Stufen-Pacing aktiv (Klick wechselt zu Alle)';
+      btn.title = 'Async Multi-Track Progression aktiv (Klick wechselt zu Alle)';
     }
     btn.style.color = 'var(--blue)';
     btn.style.borderColor = 'var(--blue)';
@@ -448,7 +528,7 @@ function applyPlanUi() {
     btn.textContent = 'Alle';
     btn.style.color = 'var(--muted)';
     btn.style.borderColor = 'var(--border)';
-    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Stufen)';
+    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Tracks)';
   }
 }
 
@@ -549,9 +629,9 @@ function updateModalStats() {
     el.textContent = `${learned} gelernt · ${revCount} Reviews · 0 Karten`;
     return;
   }
-  const prog = computeProgression(allCards);
-  const pct = prog.stageTotal ? Math.round((prog.stageSolid / prog.stageTotal) * 100) : 0;
-  el.textContent = `${learned} gelernt · ${revCount} Reviews · Stufe ${prog.stage} (${prog.stageLabel}): ${prog.stageSolid}/${prog.stageTotal} stabil (${pct}%) · Aktiv ${prog.unlockedCards}/${allCards.length}`;
+  const prog = computeDagState(allCards);
+  const activeSummary = prog.frontier.map(n => `${n.label} (${n.solid}/${n.total})`).join(', ');
+  el.textContent = `${learned} gelernt · ${revCount} Reviews · Skills ${prog.masteredCore}/${prog.totalCore} · Aktiv: ${activeSummary}`;
 }
 
 function mergeRemoteState(remote) {
@@ -763,6 +843,21 @@ window.syncCards = async () => {
   }
 };
 
+function pickWeightedNode(nodes) {
+  let totalWeight = 0;
+  const weights = nodes.map(n => {
+    const w = n.seen > 0 ? 2.0 : 1.0;
+    totalWeight += w;
+    return w;
+  });
+  let r = Math.random() * totalWeight;
+  for (let i = 0; i < nodes.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return nodes[i];
+  }
+  return nodes[nodes.length - 1];
+}
+
 function pickNext() {
   const filter = document.getElementById('cat-filter').value;
   if (!allCards.length) return null;
@@ -784,15 +879,16 @@ function pickNext() {
     return sorted.find(c => c.id !== curId) || sorted[0];
   }
 
-  const prog = computeProgression(allCards);
+  const dag = computeDagState(allCards);
+  const curNode = curId ? dag.nodeMap.get(curId) : null;
 
-  // 1. Overdue started cards first (across all unlocked/reviewed cards)
+  // 1. Overdue started cards first (strict FSRS across all started cards)
   const due = allCards
     .filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== curId)
     .sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
   if (due.length) return due[0];
 
-  // 2. Interleaved i+1 unseen card
+  // 2. Async Multi-Track i+1 unseen card
   if (studyPlan === 'all') {
     const unseen = allCards.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
     if (unseen.length) {
@@ -800,18 +896,17 @@ function pickNext() {
       const picks = diffCat.length ? diffCat : unseen;
       return picks[Math.floor(Math.random() * picks.length)];
     }
-  } else {
-    const unseen = allCards.filter(
-      c => !state.cards?.[c.id]?.reps && c.id !== curId && prog.stageMap.get(c.id) <= prog.stage
+  } else if (dag.pickNodes.length) {
+    const cands = dag.pickNodes.length > 1
+      ? dag.pickNodes.filter(s => s.id !== curNode)
+      : dag.pickNodes;
+    const chosenNode = pickWeightedNode(cands);
+    const nodeUnseen = allCards.filter(
+      c => dag.nodeMap.get(c.id) === chosenNode.id && !state.cards?.[c.id]?.reps && c.id !== curId
     );
-    if (unseen.length) {
-      const stages = [...new Set(unseen.map(c => prog.stageMap.get(c.id)))].sort((a, b) => a - b);
-      const earliest = stages[0];
-      const frontier = stages[stages.length - 1];
-      const chosenStage = (frontier > earliest && Math.random() < 0.25) ? frontier : earliest;
-      const stageCands = unseen.filter(c => prog.stageMap.get(c.id) === chosenStage);
-      const diffCat = stageCands.filter(c => c.category !== curCat);
-      const picks = diffCat.length ? diffCat : stageCands;
+    if (nodeUnseen.length) {
+      const diffCat = nodeUnseen.filter(c => c.category !== curCat);
+      const picks = diffCat.length ? diffCat : nodeUnseen;
       return picks[Math.floor(Math.random() * picks.length)];
     }
   }
@@ -819,7 +914,7 @@ function pickNext() {
   // 3. Soonest due fallback within eligible pool
   let eligible = studyPlan === 'all'
     ? allCards
-    : allCards.filter(c => prog.stageMap.get(c.id) <= prog.stage || state.cards?.[c.id]?.reps > 0);
+    : allCards.filter(c => dag.stats.get(dag.nodeMap.get(c.id))?.unlocked || state.cards?.[c.id]?.reps > 0);
   if (!eligible.length) eligible = allCards;
   const sorted = [...eligible].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
   return sorted.find(c => c.id !== curId) || sorted[0];

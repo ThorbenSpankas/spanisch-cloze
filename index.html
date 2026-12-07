@@ -242,22 +242,28 @@ function applyPlanUi() {
   if (!btn) return;
   const isAuto = studyPlan !== 'all';
   if (isAuto) {
-    btn.textContent = progressInfo ? `Auto · S${progressInfo.stage}` : 'Auto';
+    if (progressInfo) {
+      btn.textContent = (progressInfo.mastered_core >= progressInfo.total_core && progressInfo.archive_waves_mastered > 0)
+        ? `Auto · +A${progressInfo.archive_waves_mastered}`
+        : `Auto · ${progressInfo.mastered_core}/${progressInfo.total_core}`;
+      const activeText = (progressInfo.active_nodes || [])
+        .map(n => `${n.label} ${n.solid}/${n.total}${n.throttled ? ' ⏸' : ''}`)
+        .join(' · ');
+      const brakeText = (progressInfo.throttled_nodes && progressInfo.throttled_nodes.length)
+        ? ` · Bremse: ${progressInfo.throttled_nodes.join(', ')}`
+        : '';
+      btn.title = `Async-Tracks (${progressInfo.mastered_core}/${progressInfo.total_core} Skills · ${progressInfo.unlocked_cards}/${progressInfo.total_cards} aktiv): ${activeText}${brakeText}`;
+    } else {
+      btn.textContent = 'Auto';
+      btn.title = 'Async Multi-Track Progression aktiv (Klick wechselt zu Alle)';
+    }
     btn.style.color = 'var(--blue)';
     btn.style.borderColor = 'var(--blue)';
-    if (progressInfo) {
-      const pct = progressInfo.stage_total
-        ? Math.round((progressInfo.stage_solid / progressInfo.stage_total) * 100)
-        : 0;
-      btn.title = `Stufe ${progressInfo.stage} (${progressInfo.stage_label}): ${progressInfo.stage_solid}/${progressInfo.stage_total} stabil (${pct}%) · Aktiv ${progressInfo.unlocked_cards}/${progressInfo.total_cards} · Nächster Schub ab 75%`;
-    } else {
-      btn.title = 'Automatisches i+1 Stufen-Pacing aktiv (Klick wechselt zu Alle)';
-    }
   } else {
     btn.textContent = 'Alle';
     btn.style.color = 'var(--muted)';
     btn.style.borderColor = 'var(--border)';
-    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Stufen)';
+    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Tracks)';
   }
 }
 
