@@ -21,7 +21,7 @@ DB_PATH = ROOT / "spanisch_fsrs.db"
 CUSTOM_PATH = ROOT / "custom_cards.json"
 OUT_PATH = ROOT / "docs" / "cards.json"
 PRIVATE_DECK_FILENAME = "spanisch_private_deck.json"
-PRIVATE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_")
+PRIVATE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_", "notizen_")
 
 
 def is_public_slug(slug: str) -> bool:
