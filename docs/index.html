@@ -238,6 +238,7 @@
   <header>
     <span class="brand">Spanisch</span>
     <div class="top-actions">
+      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Lernplan wechseln: Kern (Crashkurs, Grammatik, Sätze, Top-1000, Notizen) oder Alle (inkl. Kurse)">Kern</button>
       <button id="btn-sync" class="pill" onclick="syncCards()">Sync</button>
       <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()">Light</button>
       <button id="btn-sync-cfg" class="pill" onclick="openSyncModal()" title="Einstellungen &amp; Cloud-Sync">⚙</button>
@@ -306,6 +307,8 @@ import { Rating, reviewCard, retrievability } from './fsrs.js';
 const STATE_KEY = 'spanisch_fsrs_state_v1';
 const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
 const PRIVATE_DECK_KEY = 'spanisch_private_deck_v1';
+const PLAN_KEY = 'spanisch_study_plan';
+const ARCHIVE_PREFIXES = ['mt_', 'apkg_', 'master_', 'fill_', 'mta_'];
 const GIST_FILENAME = 'spanisch_fsrs_sync.json';
 const PRIVATE_DECK_FILE = 'spanisch_private_deck.json';
 let publicCards = [];
@@ -317,6 +320,27 @@ let answered = false;
 let usedHint = false;
 let syncInFlight = false;
 let lastSyncAt = 0;
+let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'core';
+
+function isArchiveId(id) {
+  return ARCHIVE_PREFIXES.some(p => (id || '').startsWith(p));
+}
+
+function applyPlanUi() {
+  const btn = document.getElementById('btn-plan-toggle');
+  if (!btn) return;
+  const isCore = studyPlan === 'core';
+  btn.textContent = isCore ? 'Kern' : 'Alle';
+  btn.style.color = isCore ? 'var(--blue)' : 'var(--muted)';
+  btn.style.borderColor = isCore ? 'var(--blue)' : 'var(--border)';
+}
+
+window.togglePlan = () => {
+  studyPlan = studyPlan === 'core' ? 'all' : 'core';
+  localStorage.setItem(PLAN_KEY, studyPlan);
+  applyPlanUi();
+  renderCard(pickNext());
+};
 
 function loadPrivateDeck() {
   try {
@@ -404,7 +428,8 @@ function updateModalStats() {
   if (!el) return;
   const learned = Object.values(state.cards || {}).filter(c => (c?.reps || 0) > 0).length;
   const revCount = (state.reviews || []).length;
-  el.textContent = `${learned} gelernt · ${revCount} Reviews · ${allCards.length} Karten`;
+  const coreCount = allCards.filter(c => !isArchiveId(c.id)).length;
+  el.textContent = `${learned} gelernt · ${revCount} Reviews · Kern ${coreCount} · Gesamt ${allCards.length}`;
 }
 
 function mergeRemoteState(remote) {
@@ -616,7 +641,9 @@ window.syncCards = async () => {
 
 function pickNext() {
   const filter = document.getElementById('cat-filter').value;
-  const pool = filter === 'ALL' ? allCards : allCards.filter(c => c.category === filter);
+  const pool = filter === 'ALL'
+    ? (studyPlan === 'all' ? allCards : allCards.filter(c => !isArchiveId(c.id)))
+    : allCards.filter(c => c.category === filter);
   if (!pool.length) return null;
   const now = Date.now();
   const due = pool.filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== current?.id)
@@ -769,6 +796,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 applyTheme();
+applyPlanUi();
 await fetchCards();
 if (getSyncCfg()) await syncWithGist(false);
 updateModalStats();

@@ -203,6 +203,7 @@
   <header>
     <span class="brand">Spanisch</span>
     <div class="top-actions">
+      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Lernplan: Kern (Crashkurs, Grammatik, Chunks, Top-1000, Notizen) oder Alle (inkl. Kurse)">Kern</button>
       <button id="btn-sync" class="pill" onclick="triggerSync(false)" title="Mit iPhone synchronisieren">Sync</button>
       <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()" title="Light / Dark Mode umschalten">Light</button>
     </div>
@@ -233,12 +234,30 @@ let nextPrefetch = null;
 let answered = false;
 let usedHint = false;
 let lastSyncAt = 0;
+let studyPlan = localStorage.getItem('study_plan') === 'all' ? 'all' : 'core';
+
+function applyPlanUi() {
+  const btn = document.getElementById('btn-plan-toggle');
+  if (!btn) return;
+  const isCore = studyPlan === 'core';
+  btn.textContent = isCore ? 'Kern' : 'Alle';
+  btn.style.color = isCore ? 'var(--blue)' : 'var(--muted)';
+  btn.style.borderColor = isCore ? 'var(--blue)' : 'var(--border)';
+}
+
+function togglePlan() {
+  studyPlan = studyPlan === 'core' ? 'all' : 'core';
+  localStorage.setItem('study_plan', studyPlan);
+  nextPrefetch = null;
+  applyPlanUi();
+  loadNext();
+}
 
 async function fetchCard(excludeId) {
   const params = new URLSearchParams();
+  params.set('plan', studyPlan);
   if (excludeId) params.set('exclude_id', excludeId);
-  const q = params.toString() ? '?' + params.toString() : '';
-  const r = await fetch('/api/next' + q);
+  const r = await fetch('/api/next?' + params.toString());
   return await r.json();
 }
 
@@ -411,6 +430,7 @@ document.addEventListener('visibilitychange', () => {
 
 window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 applyTheme();
+applyPlanUi();
 loadNext();
 triggerSync(true);
 </script>

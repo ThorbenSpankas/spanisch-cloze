@@ -228,33 +228,59 @@ class AnswerIn(BaseModel):
     use_llm: bool = False
 
 
-def pick_next_concept(conn: sqlite3.Connection, exclude_id: int | None = None) -> sqlite3.Row:
+ARCHIVE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_")
+
+
+def is_archive_slug(slug: str) -> bool:
+    return any(slug.startswith(prefix) for prefix in ARCHIVE_PREFIXES)
+
+
+def _filter_pool(rows: list[sqlite3.Row], plan: str, exclude_id: int | None) -> list[sqlite3.Row]:
+    return [
+        r
+        for r in rows
+        if r["id"] != exclude_id and (plan == "all" or not is_archive_slug(r["slug"]))
+    ]
+
+
+def pick_next_concept(
+    conn: sqlite3.Connection,
+    exclude_id: int | None = None,
+    plan: str = "core",
+) -> sqlite3.Row:
     now_ts = datetime.now(timezone.utc).timestamp()
     # 1. Overdue reviewed cards first
     rows = conn.execute(
-        "SELECT * FROM concepts WHERE reps > 0 AND due_ts <= ? ORDER BY due_ts ASC LIMIT 5",
+        "SELECT * FROM concepts WHERE reps > 0 AND due_ts <= ? ORDER BY due_ts ASC",
         (now_ts,),
     ).fetchall()
-    candidates = [r for r in rows if r["id"] != exclude_id]
+    candidates = _filter_pool(rows, plan, exclude_id)
     if candidates:
         return candidates[0]
 
-    # 2. Mix of new cards (random across A2/B1/B2 to probe level!)
+    # 2. Mix of new cards within the active pool (random across levels)
     new_rows = conn.execute("SELECT * FROM concepts WHERE reps = 0").fetchall()
-    new_cands = [r for r in new_rows if r["id"] != exclude_id]
+    new_cands = _filter_pool(new_rows, plan, exclude_id)
     if new_cands:
         return random.choice(new_cands)
 
-    # 3. Soonest due card overall
-    all_rows = conn.execute("SELECT * FROM concepts ORDER BY due_ts ASC LIMIT 5").fetchall()
-    cands = [r for r in all_rows if r["id"] != exclude_id]
-    return cands[0] if cands else all_rows[0]
+    # 3. Soonest due card overall within the active pool
+    all_rows = conn.execute("SELECT * FROM concepts ORDER BY due_ts ASC").fetchall()
+    cands = _filter_pool(all_rows, plan, exclude_id)
+    if cands:
+        return cands[0]
+    pool_fallback = _filter_pool(all_rows, plan, None)
+    return pool_fallback[0] if pool_fallback else all_rows[0]
 
 
 @app.get("/api/next")
-async def get_next_card(exclude_id: int | None = None, use_llm: bool = False) -> dict[str, Any]:
+async def get_next_card(
+    exclude_id: int | None = None,
+    use_llm: bool = False,
+    plan: str = "core",
+) -> dict[str, Any]:
     with get_db() as conn:
-        row = pick_next_concept(conn, exclude_id)
+        row = pick_next_concept(conn, exclude_id, plan=plan)
 
     target = row["target"]
     llm_ok = False
