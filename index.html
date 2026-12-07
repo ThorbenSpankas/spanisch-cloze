@@ -203,7 +203,7 @@
   <header>
     <span class="brand">Spanisch</span>
     <div class="top-actions">
-      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Lernplan: Kern (Crashkurs, Grammatik, Chunks, Top-1000, Notizen) oder Alle (inkl. Kurse)">Kern</button>
+      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Automatisches i+1 Stufen-Pacing oder alle Karten">Auto</button>
       <button id="btn-sync" class="pill" onclick="triggerSync(false)" title="Mit iPhone synchronisieren">Sync</button>
       <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()" title="Light / Dark Mode umschalten">Light</button>
     </div>
@@ -234,19 +234,35 @@ let nextPrefetch = null;
 let answered = false;
 let usedHint = false;
 let lastSyncAt = 0;
-let studyPlan = localStorage.getItem('study_plan') === 'all' ? 'all' : 'core';
+let studyPlan = localStorage.getItem('study_plan') === 'all' ? 'all' : 'auto';
+let progressInfo = null;
 
 function applyPlanUi() {
   const btn = document.getElementById('btn-plan-toggle');
   if (!btn) return;
-  const isCore = studyPlan === 'core';
-  btn.textContent = isCore ? 'Kern' : 'Alle';
-  btn.style.color = isCore ? 'var(--blue)' : 'var(--muted)';
-  btn.style.borderColor = isCore ? 'var(--blue)' : 'var(--border)';
+  const isAuto = studyPlan !== 'all';
+  if (isAuto) {
+    btn.textContent = progressInfo ? `Auto · S${progressInfo.stage}` : 'Auto';
+    btn.style.color = 'var(--blue)';
+    btn.style.borderColor = 'var(--blue)';
+    if (progressInfo) {
+      const pct = progressInfo.stage_total
+        ? Math.round((progressInfo.stage_solid / progressInfo.stage_total) * 100)
+        : 0;
+      btn.title = `Stufe ${progressInfo.stage} (${progressInfo.stage_label}): ${progressInfo.stage_solid}/${progressInfo.stage_total} stabil (${pct}%) · Aktiv ${progressInfo.unlocked_cards}/${progressInfo.total_cards} · Nächster Schub ab 75%`;
+    } else {
+      btn.title = 'Automatisches i+1 Stufen-Pacing aktiv (Klick wechselt zu Alle)';
+    }
+  } else {
+    btn.textContent = 'Alle';
+    btn.style.color = 'var(--muted)';
+    btn.style.borderColor = 'var(--border)';
+    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Stufen)';
+  }
 }
 
 function togglePlan() {
-  studyPlan = studyPlan === 'core' ? 'all' : 'core';
+  studyPlan = studyPlan === 'all' ? 'auto' : 'all';
   localStorage.setItem('study_plan', studyPlan);
   nextPrefetch = null;
   applyPlanUi();
@@ -265,6 +281,10 @@ function renderCard(card) {
   current = card;
   answered = false;
   usedHint = false;
+  if (card.progress) {
+    progressInfo = card.progress;
+    applyPlanUi();
+  }
   document.getElementById('c-meta').textContent = `${card.category} · ${card.cefr}`;
   document.getElementById('hint-box').innerHTML = '';
   document.getElementById('feedback').className = 'feedback';

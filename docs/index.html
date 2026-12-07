@@ -238,7 +238,7 @@
   <header>
     <span class="brand">Spanisch</span>
     <div class="top-actions">
-      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Lernplan wechseln: Kern (Crashkurs, Grammatik, Sätze, Top-1000, Notizen) oder Alle (inkl. Kurse)">Kern</button>
+      <button id="btn-plan-toggle" class="pill" onclick="togglePlan()" title="Automatisches i+1 Stufen-Pacing oder alle Karten">Auto</button>
       <button id="btn-sync" class="pill" onclick="syncCards()">Sync</button>
       <button id="btn-theme-toggle" class="pill" onclick="toggleTheme()">Light</button>
       <button id="btn-sync-cfg" class="pill" onclick="openSyncModal()" title="Einstellungen &amp; Cloud-Sync">⚙</button>
@@ -309,6 +309,18 @@ const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
 const PRIVATE_DECK_KEY = 'spanisch_private_deck_v1';
 const PLAN_KEY = 'spanisch_study_plan';
 const ARCHIVE_PREFIXES = ['mt_', 'apkg_', 'master_', 'fill_', 'mta_'];
+const SOLID_STABILITY = 1.5;
+const UNLOCK_RATIO = 0.75;
+const ARCHIVE_BATCH_SIZE = 50;
+const STAGE_LABELS = {
+  1: 'Basis & Dialog',
+  2: 'Pronomen, Perfekt & A2',
+  3: 'Zeiten, Imperativ & Por/Para',
+  4: 'Satzbausteine B1 & Alltag',
+  5: 'Subjuntivo, Indirekte Rede & C1',
+  6: 'Notizen A2–B1',
+  7: 'Notizen B2–C1',
+};
 const GIST_FILENAME = 'spanisch_fsrs_sync.json';
 const PRIVATE_DECK_FILE = 'spanisch_private_deck.json';
 let publicCards = [];
@@ -320,23 +332,128 @@ let answered = false;
 let usedHint = false;
 let syncInFlight = false;
 let lastSyncAt = 0;
-let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'core';
+let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'auto';
 
 function isArchiveId(id) {
   return ARCHIVE_PREFIXES.some(p => (id || '').startsWith(p));
 }
 
+function isCardSolid(id) {
+  const c = state.cards?.[id];
+  return Number(c?.reps || 0) > 0 && Number(c?.stability || 0) >= SOLID_STABILITY;
+}
+
+function coreStage(id, cefr) {
+  if (
+    /^(ck_01_|ck_02_|ck_03_|ck_04_|ser_)/.test(id) ||
+    (id.startsWith('chunk_') && (cefr === 'A1' || cefr === 'A2')) ||
+    (id.startsWith('freq_') && cefr === 'A1')
+  ) return 1;
+  if (
+    /^(ck_05_|ck_06_|pronomen_|reflexiv_)/.test(id) ||
+    (id.startsWith('freq_') && cefr === 'A2')
+  ) return 2;
+  if (
+    /^(ck_07_|ck_09_|ck_10_|ck_11_|imperfecto_|indefinido_|condicional_|por_|para_|konnektor_)/.test(id) ||
+    id.startsWith('freq_')
+  ) return 3;
+  if (
+    (/^(chunk_|exp_|cv_|vokabel_)/.test(id) && cefr === 'B1') ||
+    id.startsWith('unterricht_')
+  ) return 4;
+  if (
+    /^(ck_08_|ck_12_|subjuntivo_)/.test(id) ||
+    /^(chunk_|exp_|cv_|vokabel_)/.test(id)
+  ) return 5;
+  if (id.startsWith('notizen_') && (cefr === 'A1' || cefr === 'A2' || cefr === 'B1')) return 6;
+  return 7;
+}
+
+function archiveTier(c) {
+  if (c.cefr === 'A1' || c.cefr === 'A2') return 0;
+  if (c.cefr === 'B1' && c.category === 'Michel Thomas (Sätze)') return 1;
+  if (c.cefr === 'B1' && c.category === 'Read2Speak & Bücher') return 2;
+  if (c.cefr === 'B1') return 3;
+  return 4;
+}
+
+function assignStages(cards) {
+  const stageMap = new Map();
+  const archive = [];
+  for (const c of cards) {
+    if (isArchiveId(c.id)) archive.push(c);
+    else stageMap.set(c.id, coreStage(c.id, c.cefr));
+  }
+  archive.sort((a, b) => {
+    const td = archiveTier(a) - archiveTier(b);
+    if (td !== 0) return td;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  for (let i = 0; i < archive.length; i++) {
+    stageMap.set(archive[i].id, 8 + Math.floor(i / ARCHIVE_BATCH_SIZE));
+  }
+  return stageMap;
+}
+
+function computeProgression(cards) {
+  const stageMap = assignStages(cards);
+  let maxStage = 1;
+  for (const st of stageMap.values()) {
+    if (st > maxStage) maxStage = st;
+  }
+  let unlocked = 1;
+  while (unlocked < maxStage) {
+    const stageCards = cards.filter(c => stageMap.get(c.id) === unlocked);
+    const solidCount = stageCards.filter(c => isCardSolid(c.id)).length;
+    const unseenSoFar = cards.filter(
+      c => stageMap.get(c.id) <= unlocked && !Number(state.cards?.[c.id]?.reps || 0)
+    ).length;
+    if (!stageCards.length || solidCount / stageCards.length >= UNLOCK_RATIO || unseenSoFar === 0) {
+      unlocked += 1;
+    } else {
+      break;
+    }
+  }
+  const stageCards = cards.filter(c => stageMap.get(c.id) === unlocked);
+  const stageSolid = stageCards.filter(c => isCardSolid(c.id)).length;
+  return {
+    stageMap,
+    stage: unlocked,
+    maxStage,
+    stageLabel: STAGE_LABELS[unlocked] || `Archiv-Welle ${unlocked - 7}`,
+    stageSolid,
+    stageTotal: stageCards.length,
+    unlockedCards: cards.filter(c => stageMap.get(c.id) <= unlocked).length,
+    totalCards: cards.length,
+  };
+}
+
 function applyPlanUi() {
   const btn = document.getElementById('btn-plan-toggle');
   if (!btn) return;
-  const isCore = studyPlan === 'core';
-  btn.textContent = isCore ? 'Kern' : 'Alle';
-  btn.style.color = isCore ? 'var(--blue)' : 'var(--muted)';
-  btn.style.borderColor = isCore ? 'var(--blue)' : 'var(--border)';
+  const isAuto = studyPlan !== 'all';
+  if (isAuto) {
+    if (allCards.length) {
+      const prog = computeProgression(allCards);
+      const pct = prog.stageTotal ? Math.round((prog.stageSolid / prog.stageTotal) * 100) : 0;
+      btn.textContent = `Auto · S${prog.stage}`;
+      btn.title = `Stufe ${prog.stage} (${prog.stageLabel}): ${prog.stageSolid}/${prog.stageTotal} stabil (${pct}%) · Aktiv ${prog.unlockedCards}/${prog.totalCards} · Nächster Schub ab 75%`;
+    } else {
+      btn.textContent = 'Auto';
+      btn.title = 'Automatisches i+1 Stufen-Pacing aktiv (Klick wechselt zu Alle)';
+    }
+    btn.style.color = 'var(--blue)';
+    btn.style.borderColor = 'var(--blue)';
+  } else {
+    btn.textContent = 'Alle';
+    btn.style.color = 'var(--muted)';
+    btn.style.borderColor = 'var(--border)';
+    btn.title = 'Alle Karten gemischt (Klick wechselt zurück zu Auto-Stufen)';
+  }
 }
 
 window.togglePlan = () => {
-  studyPlan = studyPlan === 'core' ? 'all' : 'core';
+  studyPlan = studyPlan === 'all' ? 'auto' : 'all';
   localStorage.setItem(PLAN_KEY, studyPlan);
   applyPlanUi();
   renderCard(pickNext());
@@ -428,8 +545,13 @@ function updateModalStats() {
   if (!el) return;
   const learned = Object.values(state.cards || {}).filter(c => (c?.reps || 0) > 0).length;
   const revCount = (state.reviews || []).length;
-  const coreCount = allCards.filter(c => !isArchiveId(c.id)).length;
-  el.textContent = `${learned} gelernt · ${revCount} Reviews · Kern ${coreCount} · Gesamt ${allCards.length}`;
+  if (!allCards.length) {
+    el.textContent = `${learned} gelernt · ${revCount} Reviews · 0 Karten`;
+    return;
+  }
+  const prog = computeProgression(allCards);
+  const pct = prog.stageTotal ? Math.round((prog.stageSolid / prog.stageTotal) * 100) : 0;
+  el.textContent = `${learned} gelernt · ${revCount} Reviews · Stufe ${prog.stage} (${prog.stageLabel}): ${prog.stageSolid}/${prog.stageTotal} stabil (${pct}%) · Aktiv ${prog.unlockedCards}/${allCards.length}`;
 }
 
 function mergeRemoteState(remote) {
@@ -548,6 +670,7 @@ async function syncWithGist(forcePush = false) {
 
     lastSyncAt = Date.now();
     setSyncBtnState('Sync ✓', 'var(--green)');
+    applyPlanUi();
     updateModalStats();
     return { ok: true, pulled, pushed: shouldPush };
   } catch (err) {
@@ -614,6 +737,7 @@ function rebuildAllCards() {
   sel.innerHTML = `<option value="ALL">Alle (${allCards.length})</option>` +
     cats.map(c => `<option value="${c}">${c}</option>`).join('');
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  applyPlanUi();
   updateModalStats();
 }
 
@@ -641,20 +765,64 @@ window.syncCards = async () => {
 
 function pickNext() {
   const filter = document.getElementById('cat-filter').value;
-  const pool = filter === 'ALL'
-    ? (studyPlan === 'all' ? allCards : allCards.filter(c => !isArchiveId(c.id)))
-    : allCards.filter(c => c.category === filter);
-  if (!pool.length) return null;
+  if (!allCards.length) return null;
   const now = Date.now();
-  const due = pool.filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== current?.id)
+  const curId = current?.id;
+  const curCat = current?.category;
+
+  if (filter !== 'ALL') {
+    const pool = allCards.filter(c => c.category === filter);
+    if (!pool.length) return null;
+    const due = pool.filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== curId)
+      .sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
+    if (due.length) return due[0];
+
+    const unseen = pool.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
+    if (unseen.length) return unseen[Math.floor(Math.random() * unseen.length)];
+
+    const sorted = [...pool].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
+    return sorted.find(c => c.id !== curId) || sorted[0];
+  }
+
+  const prog = computeProgression(allCards);
+
+  // 1. Overdue started cards first (across all unlocked/reviewed cards)
+  const due = allCards
+    .filter(c => state.cards?.[c.id]?.reps > 0 && state.cards[c.id].due <= now && c.id !== curId)
     .sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
   if (due.length) return due[0];
 
-  const unseen = pool.filter(c => !state.cards?.[c.id]?.reps && c.id !== current?.id);
-  if (unseen.length) return unseen[Math.floor(Math.random() * unseen.length)];
+  // 2. Interleaved i+1 unseen card
+  if (studyPlan === 'all') {
+    const unseen = allCards.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
+    if (unseen.length) {
+      const diffCat = unseen.filter(c => c.category !== curCat);
+      const picks = diffCat.length ? diffCat : unseen;
+      return picks[Math.floor(Math.random() * picks.length)];
+    }
+  } else {
+    const unseen = allCards.filter(
+      c => !state.cards?.[c.id]?.reps && c.id !== curId && prog.stageMap.get(c.id) <= prog.stage
+    );
+    if (unseen.length) {
+      const stages = [...new Set(unseen.map(c => prog.stageMap.get(c.id)))].sort((a, b) => a - b);
+      const earliest = stages[0];
+      const frontier = stages[stages.length - 1];
+      const chosenStage = (frontier > earliest && Math.random() < 0.25) ? frontier : earliest;
+      const stageCands = unseen.filter(c => prog.stageMap.get(c.id) === chosenStage);
+      const diffCat = stageCands.filter(c => c.category !== curCat);
+      const picks = diffCat.length ? diffCat : stageCands;
+      return picks[Math.floor(Math.random() * picks.length)];
+    }
+  }
 
-  const sorted = [...pool].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
-  return sorted.find(c => c.id !== current?.id) || sorted[0];
+  // 3. Soonest due fallback within eligible pool
+  let eligible = studyPlan === 'all'
+    ? allCards
+    : allCards.filter(c => prog.stageMap.get(c.id) <= prog.stage || state.cards?.[c.id]?.reps > 0);
+  if (!eligible.length) eligible = allCards;
+  const sorted = [...eligible].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
+  return sorted.find(c => c.id !== curId) || sorted[0];
 }
 
 function renderCard(card) {
@@ -753,6 +921,7 @@ window.submitAnswer = () => {
   document.getElementById('fb-meta').textContent = `FSRS: ${ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
   document.getElementById('btn-submit').style.display = 'none';
   document.getElementById('btn-next').style.display = 'inline-block';
+  applyPlanUi();
   updateModalStats();
 };
 

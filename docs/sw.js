@@ -1,4 +1,4 @@
-const CACHE_NAME = 'spanisch-cloze-v6';
+const CACHE_NAME = 'spanisch-cloze-v7';
 const ASSETS = ['./', './index.html', './fsrs.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {

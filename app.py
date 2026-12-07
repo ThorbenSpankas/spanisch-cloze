@@ -229,58 +229,222 @@ class AnswerIn(BaseModel):
 
 
 ARCHIVE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_")
+SOLID_STABILITY = 1.5
+UNLOCK_RATIO = 0.75
+ARCHIVE_BATCH_SIZE = 50
+STAGE_LABELS = {
+    1: "Basis & Dialog",
+    2: "Pronomen, Perfekt & A2",
+    3: "Zeiten, Imperativ & Por/Para",
+    4: "Satzbausteine B1 & Alltag",
+    5: "Subjuntivo, Indirekte Rede & C1",
+    6: "Notizen A2–B1",
+    7: "Notizen B2–C1",
+}
 
 
 def is_archive_slug(slug: str) -> bool:
     return any(slug.startswith(prefix) for prefix in ARCHIVE_PREFIXES)
 
 
-def _filter_pool(rows: list[sqlite3.Row], plan: str, exclude_id: int | None) -> list[sqlite3.Row]:
-    return [
-        r
-        for r in rows
-        if r["id"] != exclude_id and (plan == "all" or not is_archive_slug(r["slug"]))
-    ]
+def _card_stability(row: sqlite3.Row) -> float:
+    try:
+        data = json.loads(row["fsrs_json"] or "{}")
+        return float(data.get("stability") or 0.0)
+    except Exception:
+        return 0.0
+
+
+def _is_solid(row: sqlite3.Row) -> bool:
+    return int(row["reps"] or 0) > 0 and _card_stability(row) >= SOLID_STABILITY
+
+
+def _core_stage(slug: str, cefr: str) -> int:
+    if (
+        slug.startswith(("ck_01_", "ck_02_", "ck_03_", "ck_04_", "ser_"))
+        or (slug.startswith("chunk_") and cefr in ("A1", "A2"))
+        or (slug.startswith("freq_") and cefr == "A1")
+    ):
+        return 1
+    if slug.startswith(("ck_05_", "ck_06_", "pronomen_", "reflexiv_")) or (
+        slug.startswith("freq_") and cefr == "A2"
+    ):
+        return 2
+    if slug.startswith(
+        (
+            "ck_07_",
+            "ck_09_",
+            "ck_10_",
+            "ck_11_",
+            "imperfecto_",
+            "indefinido_",
+            "condicional_",
+            "por_",
+            "para_",
+            "konnektor_",
+        )
+    ) or slug.startswith("freq_"):
+        return 3
+    if (
+        slug.startswith(("chunk_", "exp_", "cv_", "vokabel_")) and cefr == "B1"
+    ) or slug.startswith("unterricht_"):
+        return 4
+    if slug.startswith(("ck_08_", "ck_12_", "subjuntivo_")) or slug.startswith(
+        ("chunk_", "exp_", "cv_", "vokabel_")
+    ):
+        return 5
+    if slug.startswith("notizen_") and cefr in ("A1", "A2", "B1"):
+        return 6
+    return 7
+
+
+def _archive_sort_key(row: sqlite3.Row) -> tuple[int, str]:
+    cefr = row["cefr"]
+    cat = row["category"]
+    if cefr in ("A1", "A2"):
+        tier = 0
+    elif cefr == "B1" and cat == "Michel Thomas (Sätze)":
+        tier = 1
+    elif cefr == "B1" and cat == "Read2Speak & Bücher":
+        tier = 2
+    elif cefr == "B1":
+        tier = 3
+    else:
+        tier = 4
+    return (tier, row["slug"])
+
+
+def assign_stages(rows: list[sqlite3.Row]) -> dict[int, int]:
+    stage_map: dict[int, int] = {}
+    archive_rows: list[sqlite3.Row] = []
+    for row in rows:
+        if is_archive_slug(row["slug"]):
+            archive_rows.append(row)
+        else:
+            stage_map[row["id"]] = _core_stage(row["slug"], row["cefr"])
+    archive_rows.sort(key=_archive_sort_key)
+    for idx, row in enumerate(archive_rows):
+        stage_map[row["id"]] = 8 + idx // ARCHIVE_BATCH_SIZE
+    return stage_map
+
+
+def compute_progression(
+    rows: list[sqlite3.Row], stage_map: dict[int, int]
+) -> dict[str, Any]:
+    unlocked = 1
+    max_stage = max(stage_map.values(), default=1)
+    stage_rows: list[sqlite3.Row] = []
+    solid_in_stage = 0
+    while unlocked < max_stage:
+        stage_rows = [r for r in rows if stage_map[r["id"]] == unlocked]
+        solid_in_stage = sum(1 for r in stage_rows if _is_solid(r))
+        unseen_so_far = sum(
+            1 for r in rows if stage_map[r["id"]] <= unlocked and int(r["reps"] or 0) == 0
+        )
+        if (
+            (not stage_rows)
+            or (solid_in_stage / len(stage_rows) >= UNLOCK_RATIO)
+            or (unseen_so_far == 0)
+        ):
+            unlocked += 1
+        else:
+            break
+    stage_rows = [r for r in rows if stage_map[r["id"]] == unlocked]
+    solid_in_stage = sum(1 for r in stage_rows if _is_solid(r))
+    label = STAGE_LABELS.get(unlocked, f"Archiv-Welle {unlocked - 7}")
+    return {
+        "stage": unlocked,
+        "max_stage": max_stage,
+        "stage_label": label,
+        "stage_solid": solid_in_stage,
+        "stage_total": len(stage_rows),
+        "unlocked_cards": sum(1 for r in rows if stage_map[r["id"]] <= unlocked),
+        "total_cards": len(rows),
+    }
 
 
 def pick_next_concept(
     conn: sqlite3.Connection,
     exclude_id: int | None = None,
-    plan: str = "core",
-) -> sqlite3.Row:
+    plan: str = "auto",
+) -> tuple[sqlite3.Row, dict[str, Any]]:
+    mode = "all" if plan == "all" else "auto"
     now_ts = datetime.now(timezone.utc).timestamp()
-    # 1. Overdue reviewed cards first
-    rows = conn.execute(
-        "SELECT * FROM concepts WHERE reps > 0 AND due_ts <= ? ORDER BY due_ts ASC",
-        (now_ts,),
-    ).fetchall()
-    candidates = _filter_pool(rows, plan, exclude_id)
-    if candidates:
-        return candidates[0]
+    all_rows = conn.execute("SELECT * FROM concepts").fetchall()
+    stage_map = assign_stages(all_rows)
+    prog = compute_progression(all_rows, stage_map)
 
-    # 2. Mix of new cards within the active pool (random across levels)
-    new_rows = conn.execute("SELECT * FROM concepts WHERE reps = 0").fetchall()
-    new_cands = _filter_pool(new_rows, plan, exclude_id)
-    if new_cands:
-        return random.choice(new_cands)
+    exclude_cat = next(
+        (r["category"] for r in all_rows if r["id"] == exclude_id),
+        None,
+    )
 
-    # 3. Soonest due card overall within the active pool
-    all_rows = conn.execute("SELECT * FROM concepts ORDER BY due_ts ASC").fetchall()
-    cands = _filter_pool(all_rows, plan, exclude_id)
-    if cands:
-        return cands[0]
-    pool_fallback = _filter_pool(all_rows, plan, None)
-    return pool_fallback[0] if pool_fallback else all_rows[0]
+    # 1. Overdue started cards first (across all unlocked/reviewed cards)
+    overdue = sorted(
+        (
+            r
+            for r in all_rows
+            if int(r["reps"] or 0) > 0 and float(r["due_ts"]) <= now_ts and r["id"] != exclude_id
+        ),
+        key=lambda r: float(r["due_ts"]),
+    )
+    if overdue:
+        return overdue[0], prog
+
+    # 2. Interleaved i+1 unseen card
+    if mode == "all":
+        unseen = [
+            r for r in all_rows if int(r["reps"] or 0) == 0 and r["id"] != exclude_id
+        ]
+        if unseen:
+            diff_cat = [r for r in unseen if r["category"] != exclude_cat]
+            return random.choice(diff_cat or unseen), prog
+    else:
+        unseen = [
+            r
+            for r in all_rows
+            if int(r["reps"] or 0) == 0
+            and r["id"] != exclude_id
+            and stage_map[r["id"]] <= prog["stage"]
+        ]
+        if unseen:
+            stages = sorted({stage_map[r["id"]] for r in unseen})
+            earliest = stages[0]
+            frontier = stages[-1]
+            chosen_stage = (
+                frontier
+                if (frontier > earliest and random.random() < 0.25)
+                else earliest
+            )
+            stage_cands = [r for r in unseen if stage_map[r["id"]] == chosen_stage]
+            diff_cat = [r for r in stage_cands if r["category"] != exclude_cat]
+            return random.choice(diff_cat or stage_cands), prog
+
+    # 3. Soonest due fallback within eligible pool
+    eligible = (
+        all_rows
+        if mode == "all"
+        else [
+            r
+            for r in all_rows
+            if stage_map[r["id"]] <= prog["stage"] or int(r["reps"] or 0) > 0
+        ]
+    ) or all_rows
+    eligible_sorted = sorted(eligible, key=lambda r: float(r["due_ts"]))
+    for r in eligible_sorted:
+        if r["id"] != exclude_id:
+            return r, prog
+    return eligible_sorted[0], prog
 
 
 @app.get("/api/next")
 async def get_next_card(
     exclude_id: int | None = None,
     use_llm: bool = False,
-    plan: str = "core",
+    plan: str = "auto",
 ) -> dict[str, Any]:
     with get_db() as conn:
-        row = pick_next_concept(conn, exclude_id, plan=plan)
+        row, progress = pick_next_concept(conn, exclude_id, plan=plan)
 
     target = row["target"]
     llm_ok = False
@@ -322,6 +486,7 @@ async def get_next_card(
         "expected": target,
         "reps": row["reps"],
         "llm_generated": llm_ok,
+        "progress": progress,
     }
 
 
