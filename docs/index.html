@@ -839,6 +839,7 @@ async function fetchCards(forceNetwork = false) {
 window.syncCards = async () => {
   setSyncBtnState('Sync ↻');
   try {
+    swReg?.update().catch(() => {});
     await fetchCards(true);
     if (!getSyncCfg()) {
       setSyncBtnState('Sync ✓', 'var(--green)');
@@ -951,6 +952,7 @@ function renderCard(card) {
   inp.autocomplete = 'off';
   inp.autocapitalize = 'none';
   inp.spellcheck = false;
+  inp.setAttribute('enterkeyhint', 'go');
   inp.placeholder = '…';
   box.appendChild(inp);
   box.appendChild(document.createTextNode(parts[1] || ''));
@@ -1025,21 +1027,19 @@ window.submitAnswer = () => {
   const rPct = Math.round((retrievability(updated) ?? 1) * 100);
   document.getElementById('fb-meta').textContent = `FSRS: ${ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
   const exactOk = ok && errType === 'none';
-  if (exactOk) {
+  if (ok) {
     document.getElementById('btn-submit').style.display = 'none';
     document.getElementById('btn-next').style.display = 'none';
     autoNextTimer = setTimeout(() => {
       autoNextTimer = null;
       window.loadNext();
-    }, 280);
+    }, exactOk ? 250 : 700);
   } else {
-    if (!ok) {
-      const el = document.getElementById('hint-box');
-      el.textContent = 'DE: ';
-      const sp = document.createElement('span');
-      sp.textContent = current.translation || current.hint;
-      el.appendChild(sp);
-    }
+    const el = document.getElementById('hint-box');
+    el.textContent = 'DE: ';
+    const sp = document.createElement('span');
+    sp.textContent = current.translation || current.hint;
+    el.appendChild(sp);
     document.getElementById('btn-submit').style.display = 'none';
     document.getElementById('btn-next').style.display = 'inline-block';
   }
@@ -1076,13 +1076,27 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+let swReg = null;
+let swReloading = false;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!swReloading) {
+      swReloading = true;
+      location.reload();
+    }
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    swReg = reg;
+    reg.update().catch(() => {});
+  }).catch(() => {});
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && getSyncCfg() && Date.now() - lastSyncAt > 15000) {
-    syncWithGist(false);
+  if (!document.hidden) {
+    swReg?.update().catch(() => {});
+    if (getSyncCfg() && Date.now() - lastSyncAt > 15000) {
+      syncWithGist(false);
+    }
   }
 });
 

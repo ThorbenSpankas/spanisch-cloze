@@ -382,21 +382,19 @@ async function submitAnswer() {
     `FSRS: ${res.rating} · ${res.stability_days}d · R=${res.retrievability}%`;
 
   const exactOk = res.is_correct && res.error_type === 'none';
-  if (exactOk) {
+  if (res.is_correct) {
     document.getElementById('btn-submit').style.display = 'none';
     document.getElementById('btn-next').style.display = 'none';
     autoNextTimer = setTimeout(() => {
       autoNextTimer = null;
       loadNext();
-    }, 280);
+    }, exactOk ? 250 : 700);
   } else {
-    if (!res.is_correct) {
-      const el = document.getElementById('hint-box');
-      el.textContent = 'DE: ';
-      const sp = document.createElement('span');
-      sp.textContent = current.translation || current.hint;
-      el.appendChild(sp);
-    }
+    const el = document.getElementById('hint-box');
+    el.textContent = 'DE: ';
+    const sp = document.createElement('span');
+    sp.textContent = current.translation || current.hint;
+    el.appendChild(sp);
     document.getElementById('btn-submit').style.display = 'none';
     document.getElementById('btn-next').style.display = 'inline-block';
   }
