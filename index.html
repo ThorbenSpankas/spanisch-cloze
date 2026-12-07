@@ -234,8 +234,16 @@ let nextPrefetch = null;
 let answered = false;
 let usedHint = false;
 let lastSyncAt = 0;
+let autoNextTimer = null;
 let studyPlan = localStorage.getItem('study_plan') === 'all' ? 'all' : 'auto';
 let progressInfo = null;
+
+function clearAutoNext() {
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
 
 function applyPlanUi() {
   const btn = document.getElementById('btn-plan-toggle');
@@ -268,6 +276,7 @@ function applyPlanUi() {
 }
 
 function togglePlan() {
+  clearAutoNext();
   studyPlan = studyPlan === 'all' ? 'auto' : 'all';
   localStorage.setItem('study_plan', studyPlan);
   nextPrefetch = null;
@@ -284,6 +293,7 @@ async function fetchCard(excludeId) {
 }
 
 function renderCard(card) {
+  clearAutoNext();
   current = card;
   answered = false;
   usedHint = false;
@@ -359,6 +369,7 @@ async function submitAnswer() {
   const res = await r.json();
   btn.disabled = false;
   answered = true;
+  nextPrefetch = null;
 
   if (inp) {
     inp.disabled = true;
@@ -370,11 +381,29 @@ async function submitAnswer() {
   document.getElementById('fb-meta').textContent =
     `FSRS: ${res.rating} · ${res.stability_days}d · R=${res.retrievability}%`;
 
-  document.getElementById('btn-submit').style.display = 'none';
-  document.getElementById('btn-next').style.display = 'inline-block';
+  const exactOk = res.is_correct && res.error_type === 'none';
+  if (exactOk) {
+    document.getElementById('btn-submit').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'none';
+    autoNextTimer = setTimeout(() => {
+      autoNextTimer = null;
+      loadNext();
+    }, 280);
+  } else {
+    if (!res.is_correct) {
+      const el = document.getElementById('hint-box');
+      el.textContent = 'DE: ';
+      const sp = document.createElement('span');
+      sp.textContent = current.translation || current.hint;
+      el.appendChild(sp);
+    }
+    document.getElementById('btn-submit').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'inline-block';
+  }
 }
 
 async function loadNext() {
+  clearAutoNext();
   const card = (nextPrefetch ? await nextPrefetch : null) || await fetchCard(current ? current.concept_id : null);
   nextPrefetch = null;
   renderCard(card);

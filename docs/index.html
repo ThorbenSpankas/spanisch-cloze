@@ -346,6 +346,14 @@ let state = loadState();
 let current = null;
 let answered = false;
 let usedHint = false;
+let autoNextTimer = null;
+
+function clearAutoNext() {
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
 let syncInFlight = false;
 let lastSyncAt = 0;
 let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'auto';
@@ -533,6 +541,7 @@ function applyPlanUi() {
 }
 
 window.togglePlan = () => {
+  clearAutoNext();
   studyPlan = studyPlan === 'all' ? 'auto' : 'all';
   localStorage.setItem(PLAN_KEY, studyPlan);
   applyPlanUi();
@@ -921,6 +930,7 @@ function pickNext() {
 }
 
 function renderCard(card) {
+  clearAutoNext();
   current = card;
   answered = false;
   usedHint = false;
@@ -947,8 +957,8 @@ function renderCard(card) {
   inp.focus();
 }
 
-window.onFilterChange = () => renderCard(pickNext());
-window.loadNext = () => renderCard(pickNext());
+window.onFilterChange = () => { clearAutoNext(); renderCard(pickNext()); };
+window.loadNext = () => { clearAutoNext(); renderCard(pickNext()); };
 window.showHint = () => {
   if (!current) return;
   usedHint = true;
@@ -1014,8 +1024,25 @@ window.submitAnswer = () => {
   document.getElementById('fb-text').textContent = fbText;
   const rPct = Math.round((retrievability(updated) ?? 1) * 100);
   document.getElementById('fb-meta').textContent = `FSRS: ${ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
-  document.getElementById('btn-submit').style.display = 'none';
-  document.getElementById('btn-next').style.display = 'inline-block';
+  const exactOk = ok && errType === 'none';
+  if (exactOk) {
+    document.getElementById('btn-submit').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'none';
+    autoNextTimer = setTimeout(() => {
+      autoNextTimer = null;
+      window.loadNext();
+    }, 280);
+  } else {
+    if (!ok) {
+      const el = document.getElementById('hint-box');
+      el.textContent = 'DE: ';
+      const sp = document.createElement('span');
+      sp.textContent = current.translation || current.hint;
+      el.appendChild(sp);
+    }
+    document.getElementById('btn-submit').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'inline-block';
+  }
   applyPlanUi();
   updateModalStats();
 };
