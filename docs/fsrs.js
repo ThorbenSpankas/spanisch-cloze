@@ -38,9 +38,10 @@ function nextForgetStability(d, s, r) {
   return Math.min(s, W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp((1 - r) * W[14]));
 }
 
-export function reviewCard(prev, rating, nowMs = Date.now()) {
+export function reviewCard(prev, rating, nowMs = Date.now(), intervalMult = 1) {
   const card = prev ? { ...prev } : { reps: 0, lapses: 0, correct: 0, stability: 0, difficulty: 5, due: nowMs, lastReview: 0 };
   if (card.reps === 0) {
+    card.first = nowMs;
     card.stability = initStability(rating);
     card.difficulty = initDifficulty(rating);
   } else {
@@ -56,7 +57,7 @@ export function reviewCard(prev, rating, nowMs = Date.now()) {
     card.due = nowMs + 60 * 1000; // 1 minute relearn
   } else {
     card.correct += 1;
-    const intervalDays = Math.max(1 / 24, card.stability * 0.9); // ~90% retention target
+    const intervalDays = Math.max(1 / 24, card.stability * 0.9 * intervalMult); // ~90% retention target
     card.due = nowMs + intervalDays * 86400000;
   }
   card.lastReview = nowMs;

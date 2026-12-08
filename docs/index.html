@@ -303,6 +303,9 @@
 
 <script type="module">
 import { Rating, reviewCard, retrievability } from './fsrs.js';
+import {
+  DAILY_NEW_LIMIT, BONUS_NEW_STEP, BOOSTER_R, newToday, nodeHealth, intervalMultiplier,
+} from './adapt.js';
 
 const STATE_KEY = 'spanisch_fsrs_state_v1';
 const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
@@ -337,6 +340,8 @@ const CORE_NODES = [
   ['n_b1', 'N', 'Notizen B1', ['n_a2']],
   ['n_b2', 'N', 'Notizen B2–C1', ['n_b1']],
 ];
+const BONUS_KEY = 'spanisch_bonus_new_v1';
+const REVIEW_LOG_CAP = 600;
 const GIST_FILENAME = 'spanisch_fsrs_sync.json';
 const PRIVATE_DECK_FILE = 'spanisch_private_deck.json';
 let publicCards = [];
@@ -347,6 +352,21 @@ let current = null;
 let answered = false;
 let usedHint = false;
 let autoNextTimer = null;
+let showingDone = false;
+
+function todayKey(now = Date.now()) { return new Date(now).toDateString(); }
+function bonusNewToday(now = Date.now()) {
+  try {
+    const b = JSON.parse(localStorage.getItem(BONUS_KEY) || 'null');
+    return b && b.day === todayKey(now) ? Number(b.extra || 0) : 0;
+  } catch { return 0; }
+}
+function grantBonusNew() {
+  localStorage.setItem(BONUS_KEY, JSON.stringify({ day: todayKey(), extra: bonusNewToday() + BONUS_NEW_STEP }));
+}
+function newQuotaLeft(now = Date.now()) {
+  return DAILY_NEW_LIMIT + bonusNewToday(now) - newToday(state.cards, state.reviews, now);
+}
 
 function clearAutoNext() {
   if (autoNextTimer) {
@@ -449,6 +469,7 @@ function computeDagState(cards) {
     nodesMeta.push([aid, 'N', `Archiv ${idx + 1}`, prereq]);
   }
 
+  const healthMap = nodeHealth(state.reviews, id => nodeMap.get(id));
   const stats = new Map();
   nodesMeta.forEach(([nid, track, label, prereqs], order) => {
     const nCards = grouped.get(nid) || [];
@@ -458,10 +479,11 @@ function computeDagState(cards) {
     const unstable = nCards.filter(c => isCardUnstable(c.id)).length;
     const unseen = total - seen;
     const mastered = total === 0 || (solid / total >= UNLOCK_RATIO) || (unseen === 0 && solid / total >= 0.70);
-    const throttled = unstable >= NODE_UNSTABLE_CAP;
+    const health = healthMap.get(nid) || { n: 0, acc: 1, status: 'ok' };
+    const throttled = unstable >= NODE_UNSTABLE_CAP || health.status === 'weak';
     stats.set(nid, {
       id: nid, track, label, prereqs, order,
-      total, seen, solid, unstable, unseen, mastered, throttled, unlocked: false,
+      total, seen, solid, unstable, unseen, mastered, throttled, health, unlocked: false,
     });
   });
 
@@ -640,7 +662,12 @@ function updateModalStats() {
   }
   const prog = computeDagState(allCards);
   const activeSummary = prog.frontier.map(n => `${n.label} (${n.solid}/${n.total})`).join(', ');
-  el.textContent = `${learned} gelernt · ${revCount} Reviews · Skills ${prog.masteredCore}/${prog.totalCore} · Aktiv: ${activeSummary}`;
+  const areas = [...prog.stats.values()].filter(s => s.health && s.health.n >= 6);
+  const fmt = s => `${s.label} ${Math.round(s.health.acc * 100)}%`;
+  const weak = areas.filter(s => s.health.status === 'weak').map(fmt).join(', ') || '–';
+  const strong = areas.filter(s => s.health.status === 'strong').map(fmt).join(', ') || '–';
+  const nt = newToday(state.cards, state.reviews, Date.now());
+  el.textContent = `${learned} gelernt · ${revCount} Reviews · Heute neu ${nt}/${DAILY_NEW_LIMIT + bonusNewToday()} · Skills ${prog.masteredCore}/${prog.totalCore} · Aktiv: ${activeSummary} · Schwach: ${weak} · Stark: ${strong}`;
 }
 
 function mergeRemoteState(remote) {
@@ -678,7 +705,7 @@ function mergeRemoteState(remote) {
     }
     if (added) {
       merged.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
-      if (merged.length > 300) merged.length = 300;
+      if (merged.length > REVIEW_LOG_CAP) merged.length = REVIEW_LOG_CAP;
       state.reviews = merged;
       changed = true;
     }
@@ -745,7 +772,7 @@ async function syncWithGist(forcePush = false) {
         version: 1,
         updated_at: Date.now(),
         cards: state.cards || {},
-        reviews: (state.reviews || []).slice(0, 300),
+        reviews: (state.reviews || []).slice(0, REVIEW_LOG_CAP),
       };
       const pr = await fetch(url, {
         method: 'PATCH',
@@ -856,7 +883,8 @@ window.syncCards = async () => {
 function pickWeightedNode(nodes) {
   let totalWeight = 0;
   const weights = nodes.map(n => {
-    const w = n.seen > 0 ? 2.0 : 1.0;
+    let w = n.seen > 0 ? 2.0 : 1.0;
+    if (n.health?.status === 'strong') w *= 1.5; // new content flows toward areas that sit well
     totalWeight += w;
     return w;
   });
@@ -883,7 +911,7 @@ function pickNext() {
     if (due.length) return due[0];
 
     const unseen = pool.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
-    if (unseen.length) return unseen[Math.floor(Math.random() * unseen.length)];
+    if (unseen.length && newQuotaLeft(now) > 0) return unseen[Math.floor(Math.random() * unseen.length)];
 
     const sorted = [...pool].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
     return sorted.find(c => c.id !== curId) || sorted[0];
@@ -898,7 +926,24 @@ function pickNext() {
     .sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
   if (due.length) return due[0];
 
-  // 2. Async Multi-Track i+1 unseen card
+  // 1b. Booster: in weak areas, re-drill seen cards whose recall probability already fell
+  let boost = null, boostR = BOOSTER_R;
+  for (const c of allCards) {
+    if (c.id === curId) continue;
+    const st = dag.stats.get(dag.nodeMap.get(c.id));
+    if (st?.health?.status !== 'weak') continue;
+    const r = retrievability(state.cards?.[c.id], now);
+    if (r !== null && r < boostR) { boostR = r; boost = c; }
+  }
+  if (boost) return boost;
+
+  // 2. Async Multi-Track i+1 unseen card (within the daily new-card quota)
+  const quotaLeft = newQuotaLeft(now);
+  if (quotaLeft <= 0) {
+    const hasUnseen = allCards.some(c => !state.cards?.[c.id]?.reps
+      && (studyPlan === 'all' || dag.stats.get(dag.nodeMap.get(c.id))?.unlocked));
+    if (hasUnseen) return { done: true };
+  }
   if (studyPlan === 'all') {
     const unseen = allCards.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
     if (unseen.length) {
@@ -932,6 +977,22 @@ function pickNext() {
 
 function renderCard(card) {
   clearAutoNext();
+  showingDone = !!card?.done;
+  const nextBtn = document.getElementById('btn-next');
+  nextBtn.textContent = 'Nächster Satz';
+  if (showingDone) {
+    current = null;
+    answered = true; // Enter => loadNext => bonus
+    document.getElementById('c-meta').textContent = 'Tagesziel erreicht ✓';
+    document.getElementById('sentence-box').textContent =
+      `${DAILY_NEW_LIMIT + bonusNewToday()} neue Karten gelernt, alle fälligen Wiederholungen erledigt. Bis morgen!`;
+    document.getElementById('hint-box').innerHTML = '';
+    document.getElementById('feedback').className = 'feedback';
+    document.getElementById('btn-submit').style.display = 'none';
+    nextBtn.textContent = `Trotzdem +${BONUS_NEW_STEP} neue`;
+    nextBtn.style.display = 'inline-block';
+    return;
+  }
   current = card;
   answered = false;
   usedHint = false;
@@ -960,7 +1021,11 @@ function renderCard(card) {
 }
 
 window.onFilterChange = () => { clearAutoNext(); renderCard(pickNext()); };
-window.loadNext = () => { clearAutoNext(); renderCard(pickNext()); };
+window.loadNext = () => {
+  clearAutoNext();
+  if (showingDone) grantBonusNew();
+  renderCard(pickNext());
+};
 window.showHint = () => {
   if (!current) return;
   usedHint = true;
@@ -1007,12 +1072,14 @@ window.submitAnswer = () => {
   }
 
   const prev = state.cards?.[current.id];
-  const updated = reviewCard(prev, rating);
+  const nodeMapNow = assignNodes(allCards);
+  const health = nodeHealth(state.reviews, id => nodeMapNow.get(id)).get(nodeMapNow.get(current.id));
+  const updated = reviewCard(prev, rating, Date.now(), intervalMultiplier(health?.status));
   if (!state.cards) state.cards = {};
   if (!state.reviews) state.reviews = [];
   state.cards[current.id] = updated;
   state.reviews.unshift({ id: current.id, cat: current.category, ok, errType, ts: Date.now() });
-  if (state.reviews.length > 300) state.reviews.length = 300;
+  if (state.reviews.length > REVIEW_LOG_CAP) state.reviews.length = REVIEW_LOG_CAP;
   saveState();
   if (getSyncCfg()) syncWithGist(true).catch(() => {});
 
@@ -1072,6 +1139,7 @@ window.importProgress = (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
+    if (showingDone) return; // bonus only via explicit button tap
     if (answered) window.loadNext(); else window.submitAnswer();
   }
 });

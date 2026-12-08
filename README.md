@@ -30,3 +30,9 @@ Siehe auch [`AGENTS.md`](AGENTS.md). Neue Karten aus Unterrichtsfotos gehören a
 1. Du pusht die ergänzte `custom_cards.json` auf `main`.
 2. Die GitHub Action [`.github/workflows/build-cards.yml`](.github/workflows/build-cards.yml) übernimmt neue Einträge automatisch nach `docs/cards.json` für das iPhone.
 3. Der Laptop zieht `custom_cards.json` beim nächsten Sync automatisch direkt in seine lokale SQLite-Datenbank (`sync_gist.py`), und dein FSRS-Stand bleibt über das private Gist auf beiden Geräten synchron.
+
+## Adaptives Lernen (Stand: PWA `docs/`)
+- **Tageslimit:** 30 neue Karten pro Tag (Wiederholungen unbegrenzt). Danach "Tagesziel erreicht"; per Button `Trotzdem +10 neue` freischaltbar.
+- **Bereichs-Gesundheit** (`docs/adapt.js`): pro Skill-Knoten Trefferquote der letzten 20 *Wiederholungen* (Erstkontakt zählt nicht). `< 75 %` (ab 6 Wdh.) = schwach, `≥ 92 %` (ab 10 Wdh.) = stark. Anzeige unter ⚙.
+- **Automatische Anpassung:** schwach → Intervalle ×0,7, keine neuen Karten aus dem Bereich, Booster-Wiederholung von Karten mit Abrufwahrscheinlichkeit < 85 %. Stark → Intervalle ×1,15, neue Inhalte bevorzugt von dort.
+- Tests: `node tests/adapt.test.mjs`

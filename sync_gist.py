@@ -112,7 +112,7 @@ def export_local_state(conn: sqlite3.Connection) -> dict[str, Any]:
         FROM reviews r
         JOIN concepts c ON c.id = r.concept_id
         ORDER BY r.id DESC
-        LIMIT 300
+        LIMIT 600
         """
     ).fetchall()
     reviews = [
