@@ -36,3 +36,10 @@ Siehe auch [`AGENTS.md`](AGENTS.md). Neue Karten aus Unterrichtsfotos gehören a
 - **Bereichs-Gesundheit** (`docs/adapt.js`): pro Skill-Knoten Trefferquote der letzten 20 *Wiederholungen* (Erstkontakt zählt nicht). `< 75 %` (ab 6 Wdh.) = schwach, `≥ 92 %` (ab 10 Wdh.) = stark. Anzeige unter ⚙.
 - **Automatische Anpassung:** schwach → Intervalle ×0,7, keine neuen Karten aus dem Bereich, Booster-Wiederholung von Karten mit Abrufwahrscheinlichkeit < 85 %. Stark → Intervalle ×1,15, neue Inhalte bevorzugt von dort.
 - Tests: `node tests/adapt.test.mjs`
+
+### Unabhängige Lernpfade (`docs/nodes.js`)
+- 35 Knoten statt 21, jeder wird einzeln bewertet. **Grammatik (12), Wortschatz-Bänder, Chunks und Themenbereiche haben keine Voraussetzungen** mehr (Subjuntivo ohne Perfekt-Pflicht usw.).
+- Wortschatz: Top-1000 pro Niveau (A1/A2/B1) in 13–15er-Bänder nach Frequenz-/ID-Reihenfolge geteilt. Themen: Alltag, Madrid & Smalltalk, Business, Quant, Tech.
+- Gleichzeitig offen (neue Karten fließen nur dorthin): Grammatik 5, Wortschatz 3, Chunks 2, Themen 2, Notizen/Archiv 1. Reihenfolge bleibt: bereits begonnene Knoten zuerst, dann nach Position.
+- Notizen-Kette und das große Archiv (MT/Read2Speak) bleiben sequenziell.
+- Tests: `node tests/nodes.test.mjs`

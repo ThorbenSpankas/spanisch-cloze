@@ -1,5 +1,5 @@
-const CACHE_NAME = 'spanisch-cloze-v11';
-const ASSETS = ['./', './index.html', './fsrs.js', './adapt.js', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'spanisch-cloze-v12';
+const ASSETS = ['./', './index.html', './fsrs.js', './adapt.js', './nodes.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

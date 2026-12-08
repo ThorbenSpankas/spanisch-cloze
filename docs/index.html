@@ -306,40 +306,15 @@ import { Rating, reviewCard, retrievability } from './fsrs.js';
 import {
   DAILY_NEW_LIMIT, BONUS_NEW_STEP, BOOSTER_R, newToday, nodeHealth, intervalMultiplier,
 } from './adapt.js';
+import { TRACK_CAPS, assignNodes, buildNodesMeta } from './nodes.js';
 
 const STATE_KEY = 'spanisch_fsrs_state_v1';
 const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
 const PRIVATE_DECK_KEY = 'spanisch_private_deck_v1';
 const PLAN_KEY = 'spanisch_study_plan';
-const ARCHIVE_PREFIXES = ['mt_', 'apkg_', 'master_', 'fill_', 'mta_'];
 const SOLID_STABILITY = 1.5;
 const UNLOCK_RATIO = 0.75;
 const NODE_UNSTABLE_CAP = 4;
-const MAX_ACTIVE_GRAMMAR = 2;
-const ARCHIVE_BATCH_SIZE = 50;
-const CORE_NODES = [
-  ['g_ser', 'G', 'Sein & Fragen', []],
-  ['g_pres', 'G', 'Top-Verben Präsens', []],
-  ['g_periph', 'G', 'Periphrasen', ['g_pres']],
-  ['g_pron', 'G', 'Pronomen & Gustar', ['g_pres']],
-  ['g_perf', 'G', 'Perfekt', ['g_pres']],
-  ['g_por', 'G', 'Por/Para & Raum', ['g_ser']],
-  ['g_past', 'G', 'Indefinido vs. Imperfecto', ['g_pres']],
-  ['g_fut', 'G', 'Futuro & Condicional', ['g_pres']],
-  ['g_imp', 'G', 'Imperativ', ['g_pres', 'g_pron']],
-  ['g_plusc', 'G', 'Pluscuamperfecto & Indirekt', ['g_perf', 'g_past']],
-  ['g_subj', 'G', 'Subjuntivo & Si-Sätze', ['g_pres', 'g_past', 'g_fut']],
-  ['g_c1', 'G', 'C1 Grammatik', ['g_subj', 'g_plusc']],
-  ['w_a1', 'W', 'Wortschatz A1', []],
-  ['w_a2', 'W', 'Wortschatz A2', ['w_a1']],
-  ['w_b1', 'W', 'Wortschatz B1–B2', ['w_a2']],
-  ['c_a2', 'C', 'Dialog & Chunks A1–A2', []],
-  ['c_b1', 'C', 'Chunks & Alltag B1', ['c_a2']],
-  ['c_b2', 'C', 'Chunks, Madrid & Business B2', ['c_b1']],
-  ['n_a2', 'N', 'Notizen A2', []],
-  ['n_b1', 'N', 'Notizen B1', ['n_a2']],
-  ['n_b2', 'N', 'Notizen B2–C1', ['n_b1']],
-];
 const BONUS_KEY = 'spanisch_bonus_new_v1';
 const REVIEW_LOG_CAP = 600;
 const GIST_FILENAME = 'spanisch_fsrs_sync.json';
@@ -378,10 +353,6 @@ let syncInFlight = false;
 let lastSyncAt = 0;
 let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'auto';
 
-function isArchiveId(id) {
-  return ARCHIVE_PREFIXES.some(p => (id || '').startsWith(p));
-}
-
 function isCardSolid(id) {
   const c = state.cards?.[id];
   return Number(c?.reps || 0) > 0 && Number(c?.stability || 0) >= SOLID_STABILITY;
@@ -390,57 +361,6 @@ function isCardSolid(id) {
 function isCardUnstable(id) {
   const c = state.cards?.[id];
   return Number(c?.reps || 0) > 0 && Number(c?.stability || 0) < SOLID_STABILITY;
-}
-
-function coreNode(id, category, cefr) {
-  if (/^(ck_01_|ser_)/.test(id)) return 'g_ser';
-  if (id.startsWith('ck_02_')) return 'g_pres';
-  if (id.startsWith('ck_03_')) return 'g_periph';
-  if (/^(ck_05_|pronomen_|reflexiv_)/.test(id)) return 'g_pron';
-  if (id.startsWith('ck_06_')) return 'g_perf';
-  if (/^(ck_11_|por_|para_|konnektor_)/.test(id)) return 'g_por';
-  if (/^(ck_07_|imperfecto_|indefinido_)/.test(id)) return 'g_past';
-  if (/^(ck_09_|condicional_)/.test(id)) return 'g_fut';
-  if (id.startsWith('ck_10_')) return 'g_imp';
-  if (id.startsWith('ck_08_')) return 'g_plusc';
-  if (/^(ck_12_|subjuntivo_)/.test(id)) return 'g_subj';
-  if (id.startsWith('exp_') && category === 'C1 Grammatik') return 'g_c1';
-  if (id.startsWith('freq_') && cefr === 'A1') return 'w_a1';
-  if (id.startsWith('freq_') && cefr === 'A2') return 'w_a2';
-  if (id.startsWith('freq_')) return 'w_b1';
-  if (id.startsWith('ck_04_') || (id.startsWith('chunk_') && (cefr === 'A1' || cefr === 'A2'))) return 'c_a2';
-  if ((/^(chunk_|exp_|cv_|vokabel_)/.test(id) && cefr === 'B1') || id.startsWith('unterricht_')) return 'c_b1';
-  if (/^(chunk_|exp_|cv_|vokabel_)/.test(id)) return 'c_b2';
-  if (id.startsWith('notizen_') && (cefr === 'A1' || cefr === 'A2')) return 'n_a2';
-  if (id.startsWith('notizen_') && cefr === 'B1') return 'n_b1';
-  return 'n_b2';
-}
-
-function archiveTier(c) {
-  if (c.cefr === 'A1' || c.cefr === 'A2') return 0;
-  if (c.cefr === 'B1' && c.category === 'Michel Thomas (Sätze)') return 1;
-  if (c.cefr === 'B1' && c.category === 'Read2Speak & Bücher') return 2;
-  if (c.cefr === 'B1') return 3;
-  return 4;
-}
-
-function assignNodes(cards) {
-  const nodeMap = new Map();
-  const archive = [];
-  for (const c of cards) {
-    if (isArchiveId(c.id)) archive.push(c);
-    else nodeMap.set(c.id, coreNode(c.id, c.category, c.cefr));
-  }
-  archive.sort((a, b) => {
-    const td = archiveTier(a) - archiveTier(b);
-    if (td !== 0) return td;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-  for (let i = 0; i < archive.length; i++) {
-    const wave = Math.floor(i / ARCHIVE_BATCH_SIZE);
-    nodeMap.set(archive[i].id, `a_${String(wave).padStart(2, '0')}`);
-  }
-  return nodeMap;
 }
 
 function compareNodePriority(a, b) {
@@ -461,13 +381,7 @@ function computeDagState(cards) {
     grouped.get(nid).push(c);
   }
 
-  const nodesMeta = CORE_NODES.map(n => [...n]);
-  const archiveIds = [...grouped.keys()].filter(k => k.startsWith('a_')).sort();
-  for (let idx = 0; idx < archiveIds.length; idx++) {
-    const aid = archiveIds[idx];
-    const prereq = idx === 0 ? ['n_b2'] : [archiveIds[idx - 1]];
-    nodesMeta.push([aid, 'N', `Archiv ${idx + 1}`, prereq]);
-  }
+  const { meta: nodesMeta, archiveIds } = buildNodesMeta(nodeMap);
 
   const healthMap = nodeHealth(state.reviews, id => nodeMap.get(id));
   const stats = new Map();
@@ -493,19 +407,12 @@ function computeDagState(cards) {
 
   const allStats = [...stats.values()];
   const frontier = [];
-  const gCands = allStats
-    .filter(s => s.track === 'G' && s.unlocked && s.unseen > 0)
-    .sort(compareNodePriority);
-  const gHealthy = gCands.filter(s => !s.throttled);
-  frontier.push(...(gHealthy.length ? gHealthy.slice(0, MAX_ACTIVE_GRAMMAR) : gCands.slice(0, 1)));
-
-  for (const tr of ['W', 'C', 'N']) {
-    const tCands = allStats
+  for (const [tr, cap] of Object.entries(TRACK_CAPS)) {
+    const cands = allStats
       .filter(s => s.track === tr && s.unlocked && s.unseen > 0)
       .sort(compareNodePriority);
-    const tHealthy = tCands.filter(s => !s.throttled);
-    if (tHealthy.length) frontier.push(tHealthy[0]);
-    else if (tCands.length) frontier.push(tCands[0]);
+    const healthy = cands.filter(s => !s.throttled);
+    frontier.push(...(healthy.length ? healthy.slice(0, cap) : cands.slice(0, 1)));
   }
 
   const healthyFrontier = frontier.filter(s => !s.throttled);
@@ -513,7 +420,8 @@ function computeDagState(cards) {
     ? healthyFrontier
     : allStats.filter(s => s.unlocked && s.unseen > 0).sort((a, b) => (a.unstable - b.unstable) || (a.order - b.order));
 
-  const nonEmptyCore = CORE_NODES.map(([nid]) => stats.get(nid)).filter(s => s.total > 0);
+  const archiveSet = new Set(archiveIds);
+  const nonEmptyCore = nodesMeta.filter(([nid]) => !archiveSet.has(nid)).map(([nid]) => stats.get(nid)).filter(s => s.total > 0);
   const masteredCore = nonEmptyCore.filter(s => s.mastered).length;
   const archiveWavesMastered = archiveIds.filter(aid => stats.get(aid)?.mastered).length;
   const unlockedCards = allStats.filter(s => s.unlocked && s.total > 0).reduce((acc, s) => acc + s.total, 0);
