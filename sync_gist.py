@@ -91,11 +91,18 @@ def export_local_state(conn: sqlite3.Connection) -> dict[str, Any]:
         "SELECT slug, fsrs_json, due_ts, reps, lapses, correct_count FROM concepts WHERE reps > 0"
     ).fetchall()
 
+    first_by_slug = {
+        r["slug"]: _iso_to_ms(r["first_ts"])
+        for r in conn.execute(
+            "SELECT c.slug AS slug, MIN(r.ts) AS first_ts FROM reviews r JOIN concepts c ON c.id = r.concept_id GROUP BY c.slug"
+        ).fetchall()
+    }
     cards: dict[str, dict[str, Any]] = {}
     for r in rows:
         fsrs_data = json.loads(r["fsrs_json"])
         due_ms = int(round(float(r["due_ts"]) * 1000))
         last_ms = _iso_to_ms(fsrs_data.get("last_review")) or due_ms
+        first_ms = first_by_slug.get(r["slug"]) or last_ms
         cards[r["slug"]] = {
             "reps": int(r["reps"]),
             "lapses": int(r["lapses"]),
@@ -106,6 +113,7 @@ def export_local_state(conn: sqlite3.Connection) -> dict[str, Any]:
             "step": fsrs_data.get("step"),
             "due": due_ms,
             "lastReview": last_ms,
+            "first": first_ms,
         }
 
     rev_rows = conn.execute(

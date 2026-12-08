@@ -455,7 +455,7 @@ function applyPlanUi() {
       const prog = computeDagState(allCards);
       btn.textContent = (prog.masteredCore >= prog.totalCore && prog.archiveWavesMastered > 0)
         ? `Auto · +A${prog.archiveWavesMastered}`
-        : `Auto · ${prog.masteredCore}/${prog.totalCore}`;
+        : `Auto · ${newToday(state.cards, state.reviews, Date.now())}/${DAILY_NEW_LIMIT + bonusNewToday()}`;
       const activeText = prog.frontier
         .map(n => `${n.label} ${n.solid}/${n.total}${n.throttled ? ' ⏸' : ''}`)
         .join(' · ');
@@ -597,7 +597,8 @@ function mergeRemoteState(remote) {
     const rReps = Number(rc.reps || 0);
     const lReps = Number(lc?.reps || 0);
     if (rLast > lLast || (rLast === lLast && rReps > lReps)) {
-      state.cards[id] = rc;
+      const keepFirst = lc?.first && (!rc.first || lc.first < rc.first) ? lc.first : rc.first;
+      state.cards[id] = keepFirst ? { ...rc, first: keepFirst } : rc;
       changed = true;
     }
   }
@@ -701,6 +702,7 @@ async function syncWithGist(forcePush = false) {
     setSyncBtnState('Sync ✓', 'var(--green)');
     applyPlanUi();
     updateModalStats();
+    if (pulled && !answered) renderCard(pickNext());
     return { ok: true, pulled, pushed: shouldPush };
   } catch (err) {
     setSyncBtnState('Sync !', 'var(--red)');
@@ -824,9 +826,13 @@ function pickNext() {
     if (due.length) return due[0];
 
     const unseen = pool.filter(c => !state.cards?.[c.id]?.reps && c.id !== curId);
-    if (unseen.length && newQuotaLeft(now) > 0) return unseen[Math.floor(Math.random() * unseen.length)];
+    if (unseen.length) {
+      if (newQuotaLeft(now) <= 0) return { done: true };
+      return unseen[Math.floor(Math.random() * unseen.length)];
+    }
 
-    const sorted = [...pool].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
+    const started = pool.filter(c => state.cards?.[c.id]?.reps > 0);
+    const sorted = [...(started.length ? started : pool)].sort((a, b) => (state.cards?.[a.id]?.due || 0) - (state.cards?.[b.id]?.due || 0));
     return sorted.find(c => c.id !== curId) || sorted[0];
   }
 
