@@ -27,6 +27,7 @@ import nodes as nd
 from adapt import (
     BONUS_NEW_STEP, BOOSTER_R, DAILY_NEW_LIMIT, WEAK_MIN_N, interval_multiplier, iso_to_ts, new_today, node_health,
 )
+from translate import TRANSLATE_MIN_REPS, TRANSLATE_P, grade_translation, translation_task
 from sync_gist import get_sync_status, sync_now
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -230,6 +231,9 @@ class AnswerIn(BaseModel):
     user_answer: str
     used_hint: bool = False
     use_llm: bool = False
+    mode: str = "cloze"          # "cloze" | "translate" (German sentence -> full Spanish sentence)
+    defer_wrong: bool = False    # translate: do not record a wrong answer yet (may be overturned)
+    force_correct: bool = False  # translate: learner confirmed own variant as correct
 
 
 SOLID_STABILITY = 1.5
@@ -508,7 +512,23 @@ async def get_next_card(
             translation = str(data.get("translation", "")).strip()
             llm_ok = True
 
+    task = None
+    if (
+        int(row["reps"] or 0) >= TRANSLATE_MIN_REPS
+        and not llm_ok
+        and random.random() < TRANSLATE_P
+    ):
+        task = translation_task(sentence, target, translation, row["hint"])
+    if task:
+        return {
+            "concept_id": row["id"], "slug": row["slug"], "category": row["category"], "cefr": row["cefr"],
+            "mode": "translate", "prompt_de": task["de"], "sentence": task["es"], "translation": task["de"],
+            "hint": row["hint"], "expected": task["es"], "target": target, "reps": row["reps"],
+            "llm_generated": False, "progress": progress,
+        }
+
     return {
+        "mode": "cloze",
         "concept_id": row["id"],
         "slug": row["slug"],
         "category": row["category"],
@@ -536,7 +556,26 @@ async def submit_answer(body: AnswerIn) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail="Concept not found")
 
     # Fast-path exact match or accent-only diff, otherwise ask Qwen3 to evaluate & classify error
-    if ans_low == exp_low:
+    if body.mode == "translate":
+        g = grade_translation(ans, exp)
+        if body.force_correct:
+            is_correct, rating_name, error_type = True, ("Hard" if body.used_hint else "Good"), "variant"
+            feedback = f"✓ {exp} (eigene Variante)"
+        elif g["ok"]:
+            exact = g["kind"] == "exact"
+            is_correct = True
+            rating_name = "Good" if exact and not body.used_hint else "Hard"
+            error_type = "none" if exact else ("accent" if g["kind"] == "accent" else "typo")
+            feedback = f"✓ {exp}" if exact else f"~ {exp} ({'Akzent' if g['kind'] == 'accent' else 'Tippfehler'})"
+        else:
+            is_correct, rating_name, error_type = False, "Again", row["category"].lower().replace(" ", "_")
+            feedback = f"✗ {exp}"
+            if body.defer_wrong:  # not recorded yet: client may confirm "war auch richtig"
+                return {
+                    "is_correct": False, "committed": False, "expected": exp, "rating": rating_name,
+                    "error_type": error_type, "feedback": feedback, "ratio": round(g["ratio"], 3),
+                }
+    elif ans_low == exp_low:
         is_correct = True
         rating_name = "Hard" if body.used_hint else "Good"
         error_type = "none"
@@ -619,6 +658,7 @@ async def submit_answer(body: AnswerIn) -> dict[str, Any]:
     asyncio.create_task(sync_now(DB_PATH, force_push=True))
 
     return {
+        "committed": True,
         "is_correct": is_correct,
         "expected": exp,
         "rating": rating_name,

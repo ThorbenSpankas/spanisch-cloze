@@ -255,6 +255,7 @@
       <button id="btn-hint" onclick="showHint()">Hinweis</button>
       <button id="btn-trans" onclick="showTrans()">Übersetzung</button>
       <button id="btn-next" onclick="loadNext()" style="display:none">Nächster Satz</button>
+      <button id="btn-override" onclick="overrideCorrect()" style="display:none">War auch richtig ✓</button>
     </div>
 
     <div class="feedback" id="feedback">
@@ -307,6 +308,7 @@ import {
   DAILY_NEW_LIMIT, BONUS_NEW_STEP, BOOSTER_R, newToday, nodeHealth, intervalMultiplier,
 } from './adapt.js';
 import { TRACK_CAPS, assignNodes, buildNodesMeta } from './nodes.js';
+import { TRANSLATE_P, TRANSLATE_MIN_REPS, translationTask, gradeTranslation } from './translate.js';
 
 const STATE_KEY = 'spanisch_fsrs_state_v1';
 const SYNC_CFG_KEY = 'spanisch_gist_sync_v1';
@@ -328,6 +330,8 @@ let answered = false;
 let usedHint = false;
 let autoNextTimer = null;
 let showingDone = false;
+let tmode = null;
+let pendingWrong = null;
 
 function todayKey(now = Date.now()) { return new Date(now).toDateString(); }
 function bonusNewToday(now = Date.now()) {
@@ -884,8 +888,19 @@ function pickNext() {
   return sorted.find(c => c.id !== curId) || sorted[0];
 }
 
+function flushPending() {
+  if (pendingWrong) {
+    const out = pendingWrong;
+    pendingWrong = null;
+    recordOutcome(out);
+  }
+}
+
 function renderCard(card) {
   clearAutoNext();
+  flushPending();
+  tmode = null;
+  document.getElementById('btn-override').style.display = 'none';
   showingDone = !!card?.done;
   const nextBtn = document.getElementById('btn-next');
   nextBtn.textContent = 'Nächster Satz';
@@ -912,9 +927,33 @@ function renderCard(card) {
   document.getElementById('btn-submit').style.display = 'inline-block';
   document.getElementById('btn-next').style.display = 'none';
 
-  const parts = card.sentence.split('____');
   const box = document.getElementById('sentence-box');
   box.innerHTML = '';
+  // Translation task: already known card (>= 2 reps) is sometimes asked as "German sentence -> Spanish sentence"
+  if (Number(state.cards?.[card.id]?.reps || 0) >= TRANSLATE_MIN_REPS && Math.random() < TRANSLATE_P) {
+    tmode = translationTask(card);
+  }
+  if (tmode) {
+    document.getElementById('c-meta').textContent = `Übersetze ins Spanische · ${card.category} · ${card.cefr}`;
+    const de = document.createElement('div');
+    de.textContent = tmode.de;
+    de.style.marginBottom = '12px';
+    box.appendChild(de);
+    const tinp = document.createElement('input');
+    tinp.id = 'cloze-input';
+    tinp.className = 'cloze-input';
+    tinp.style.width = '100%';
+    tinp.style.minWidth = '0';
+    tinp.autocomplete = 'off';
+    tinp.autocapitalize = 'none';
+    tinp.spellcheck = false;
+    tinp.setAttribute('enterkeyhint', 'go');
+    tinp.placeholder = 'Spanischer Satz …';
+    box.appendChild(tinp);
+    tinp.focus();
+    return;
+  }
+  const parts = card.sentence.split('____');
   box.appendChild(document.createTextNode(parts[0] || ''));
   const inp = document.createElement('input');
   inp.id = 'cloze-input';
@@ -932,6 +971,7 @@ function renderCard(card) {
 window.onFilterChange = () => { clearAutoNext(); renderCard(pickNext()); };
 window.loadNext = () => {
   clearAutoNext();
+  flushPending();
   if (showingDone) grantBonusNew();
   renderCard(pickNext());
 };
@@ -941,7 +981,7 @@ window.showHint = () => {
   const el = document.getElementById('hint-box');
   el.textContent = 'Hinweis: ';
   const sp = document.createElement('span');
-  sp.textContent = current.hint;
+  sp.textContent = tmode ? `Schlüsselwort: ${current.target}` : current.hint;
   el.appendChild(sp);
   document.getElementById('cloze-input')?.focus();
 };
@@ -949,61 +989,45 @@ window.showTrans = () => {
   if (!current) return;
   usedHint = true;
   const el = document.getElementById('hint-box');
-  el.textContent = 'DE: ';
+  el.textContent = tmode ? 'Tipp: ' : 'DE: ';
   const sp = document.createElement('span');
-  sp.textContent = current.translation || current.hint;
+  sp.textContent = tmode ? `Schlüsselwort: ${current.target}` : (current.translation || current.hint);
   el.appendChild(sp);
   document.getElementById('cloze-input')?.focus();
 };
 
-window.submitAnswer = () => {
-  if (!current || answered) return;
-  const inp = document.getElementById('cloze-input');
-  const ans = (inp?.value || '').trim();
-  if (!ans) return;
-  const exp = current.target.trim();
-  const aLow = ans.toLowerCase();
-  const eLow = exp.toLowerCase();
-
-  let ok = false, rating = Rating.Again, ratingName = 'Again', errType = current.category, fbText = `✗ ${exp}`;
-  if (aLow === eLow) {
-    ok = true;
-    rating = usedHint ? Rating.Hard : Rating.Good;
-    ratingName = usedHint ? 'Hard' : 'Good';
-    errType = 'none';
-    fbText = `✓ ${exp}`;
-  } else if (stripAccents(aLow) === stripAccents(eLow)) {
-    ok = true;
-    rating = Rating.Hard;
-    ratingName = 'Hard';
-    errType = 'Akzent';
-    fbText = `~ ${exp} (Akzent)`;
-  }
-
-  const prev = state.cards?.[current.id];
+// Persist one review (FSRS update, log, sync). out: {ok, rating, errType}
+function recordOutcome(out, card = current) {
+  const prev = state.cards?.[card.id];
   const nodeMapNow = assignNodes(allCards);
-  const health = nodeHealth(state.reviews, id => nodeMapNow.get(id)).get(nodeMapNow.get(current.id));
-  const updated = reviewCard(prev, rating, Date.now(), intervalMultiplier(health?.status));
+  const health = nodeHealth(state.reviews, id => nodeMapNow.get(id)).get(nodeMapNow.get(card.id));
+  const updated = reviewCard(prev, out.rating, Date.now(), intervalMultiplier(health?.status));
   if (!state.cards) state.cards = {};
   if (!state.reviews) state.reviews = [];
-  state.cards[current.id] = updated;
-  state.reviews.unshift({ id: current.id, cat: current.category, ok, errType, ts: Date.now() });
+  state.cards[card.id] = updated;
+  state.reviews.unshift({ id: card.id, cat: card.category, ok: out.ok, errType: out.errType, ts: Date.now() });
   if (state.reviews.length > REVIEW_LOG_CAP) state.reviews.length = REVIEW_LOG_CAP;
   saveState();
   if (getSyncCfg()) syncWithGist(true).catch(() => {});
+  return updated;
+}
 
+function showOutcome(out, updated, fbText) {
   answered = true;
+  const inp = document.getElementById('cloze-input');
   if (inp) {
     inp.disabled = true;
-    inp.classList.add(ok ? 'ok' : 'err');
+    inp.classList.remove('ok', 'err');
+    inp.classList.add(out.ok ? 'ok' : 'err');
   }
   const fb = document.getElementById('feedback');
-  fb.className = 'feedback ' + (ok ? 'ok' : 'err');
+  fb.className = 'feedback ' + (out.ok ? 'ok' : 'err');
   document.getElementById('fb-text').textContent = fbText;
   const rPct = Math.round((retrievability(updated) ?? 1) * 100);
-  document.getElementById('fb-meta').textContent = `FSRS: ${ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
-  const exactOk = ok && errType === 'none';
-  if (ok) {
+  document.getElementById('fb-meta').textContent = `FSRS: ${out.ratingName} · ${updated.stability.toFixed(1)}d · R=${rPct}%`;
+  const exactOk = out.ok && out.errType === 'none';
+  document.getElementById('btn-override').style.display = 'none';
+  if (out.ok) {
     document.getElementById('btn-submit').style.display = 'none';
     document.getElementById('btn-next').style.display = 'none';
     autoNextTimer = setTimeout(() => {
@@ -1021,6 +1045,63 @@ window.submitAnswer = () => {
   }
   applyPlanUi();
   updateModalStats();
+}
+
+// A wrong translation is only recorded when the learner moves on: "War auch richtig" can overturn it.
+window.overrideCorrect = () => {
+  if (!pendingWrong || !current) return;
+  pendingWrong = null;
+  const out = { ok: true, rating: usedHint ? Rating.Hard : Rating.Good, ratingName: usedHint ? 'Hard' : 'Good', errType: 'Variante' };
+  const updated = recordOutcome(out);
+  showOutcome(out, updated, `✓ ${tmode ? tmode.es : current.target} (eigene Variante)`);
+};
+
+window.submitAnswer = () => {
+  if (!current || answered) return;
+  const inp = document.getElementById('cloze-input');
+  const ans = (inp?.value || '').trim();
+  if (!ans) return;
+
+  if (tmode) {
+    const g = gradeTranslation(ans, tmode.es);
+    if (!g.ok) {
+      pendingWrong = { ok: false, rating: Rating.Again, ratingName: 'Again', errType: current.category };
+      answered = true;
+      inp.disabled = true;
+      inp.classList.add('err');
+      document.getElementById('feedback').className = 'feedback err';
+      document.getElementById('fb-text').textContent = `✗ ${tmode.es}`;
+      document.getElementById('fb-meta').textContent = `Ähnlichkeit ${Math.round(g.ratio * 100)}% · war deine Variante auch richtig?`;
+      document.getElementById('btn-submit').style.display = 'none';
+      document.getElementById('btn-next').style.display = 'inline-block';
+      document.getElementById('btn-override').style.display = 'inline-block';
+      return;
+    }
+    const exact = g.kind === 'exact';
+    const out = {
+      ok: true,
+      rating: exact && !usedHint ? Rating.Good : Rating.Hard,
+      ratingName: exact && !usedHint ? 'Good' : 'Hard',
+      errType: exact ? 'none' : (g.kind === 'accent' ? 'Akzent' : 'Tippfehler'),
+    };
+    const fb = exact ? `✓ ${tmode.es}` : `~ ${tmode.es} (${g.kind === 'accent' ? 'Akzent' : 'Tippfehler'})`;
+    showOutcome(out, recordOutcome(out), fb);
+    return;
+  }
+
+  const exp = current.target.trim();
+  const aLow = ans.toLowerCase();
+  const eLow = exp.toLowerCase();
+  let out = { ok: false, rating: Rating.Again, ratingName: 'Again', errType: current.category };
+  let fbText = `✗ ${exp}`;
+  if (aLow === eLow) {
+    out = { ok: true, rating: usedHint ? Rating.Hard : Rating.Good, ratingName: usedHint ? 'Hard' : 'Good', errType: 'none' };
+    fbText = `✓ ${exp}`;
+  } else if (stripAccents(aLow) === stripAccents(eLow)) {
+    out = { ok: true, rating: Rating.Hard, ratingName: 'Hard', errType: 'Akzent' };
+    fbText = `~ ${exp} (Akzent)`;
+  }
+  showOutcome(out, recordOutcome(out), fbText);
 };
 
 window.exportProgress = () => {

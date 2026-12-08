@@ -55,4 +55,31 @@ started = conn.execute("SELECT id, target FROM concepts WHERE reps > 0 LIMIT 1")
 a = client.post("/api/answer", json={"concept_id": started[0], "sentence": "x ____", "expected": started[1], "user_answer": started[1]}).json()
 assert a["is_correct"] and a["rating"] in ("Good", "Hard"), a
 print("answer ok:", a["next_due"])
+
+# 5. translation mode: German sentence -> Spanish sentence (forced by random=0 on a known sentence card)
+import random as _r
+row = conn.execute(
+    "SELECT id, slug FROM concepts WHERE slug LIKE 'ck_02_%' LIMIT 1"
+).fetchone()
+conn.execute("UPDATE concepts SET reps = 3, due_ts = 0 WHERE id = ?", (row[0],))
+conn.commit()
+_orig = _r.random
+_r.random = lambda: 0.0
+t = client.get("/api/next").json()
+_r.random = _orig
+assert t.get("mode") == "translate" and t["prompt_de"] and "____" not in t["expected"], t
+print("translate card ok:", t["prompt_de"], "->", t["expected"])
+pay = {"concept_id": t["concept_id"], "sentence": t["sentence"], "expected": t["expected"], "mode": "translate"}
+before = conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
+w = client.post("/api/answer", json={**pay, "user_answer": "Frase totalmente distinta aqui", "defer_wrong": True}).json()
+assert w["committed"] is False and w["is_correct"] is False
+assert conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == before, "deferred wrong answer must not be recorded"
+o = client.post("/api/answer", json={**pay, "user_answer": "Frase totalmente distinta aqui", "force_correct": True}).json()
+assert o["committed"] and o["is_correct"] and o["rating"] == "Good", o
+assert conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == before + 1
+ok = client.post("/api/answer", json={**pay, "user_answer": t["expected"].lower().rstrip(".")}).json()
+assert ok["is_correct"] and ok["error_type"] == "none", ok
+bad = client.post("/api/answer", json={**pay, "user_answer": "Frase totalmente distinta aqui"}).json()
+assert bad["committed"] and not bad["is_correct"] and bad["rating"] == "Again"
+print("translate answers ok (defer / override / exact / wrong)")
 print("laptop API smoke test OK")

@@ -218,6 +218,7 @@
       <button class="primary" id="btn-submit" onclick="submitAnswer()">Prüfen <span class="kbd">Enter</span></button>
       <button id="btn-hint" onclick="showHint()">Hinweis <span class="kbd">H</span></button>
       <button id="btn-trans" onclick="showTrans()">Übersetzung <span class="kbd">T</span></button>
+      <button id="btn-override" onclick="overrideCorrect()" style="display:none">War auch richtig ✓</button>
       <button id="btn-next" onclick="loadNext()" style="display:none">Nächster Satz <span class="kbd">Enter</span></button>
     </div>
 
@@ -287,6 +288,7 @@ function togglePlan() {
 }
 
 let showingDone = false;
+let pendingPayload = null; // wrong translation answer, recorded only when the learner moves on
 async function fetchCard(excludeId, bonus = false) {
   const params = new URLSearchParams();
   params.set('plan', studyPlan);
@@ -324,11 +326,35 @@ function renderCard(card) {
   current = card;
   answered = false;
   usedHint = false;
-  document.getElementById('c-meta').textContent = `${card.category} · ${card.cefr}`;
+  pendingPayload = null;
+  document.getElementById('btn-override').style.display = 'none';
+  document.getElementById('c-meta').textContent = card.mode === 'translate'
+    ? `Übersetze ins Spanische · ${card.category} · ${card.cefr}` : `${card.category} · ${card.cefr}`;
   document.getElementById('hint-box').innerHTML = '';
   document.getElementById('feedback').className = 'feedback';
   document.getElementById('btn-submit').style.display = 'inline-block';
   document.getElementById('btn-next').style.display = 'none';
+
+  if (card.mode === 'translate') {
+    const tbox = document.getElementById('sentence-box');
+    tbox.innerHTML = '';
+    const de = document.createElement('div');
+    de.textContent = card.prompt_de;
+    de.style.marginBottom = '12px';
+    tbox.appendChild(de);
+    const tinp = document.createElement('input');
+    tinp.id = 'cloze-input';
+    tinp.className = 'cloze-input';
+    tinp.style.width = '100%';
+    tinp.style.minWidth = '0';
+    tinp.autocomplete = 'off';
+    tinp.spellcheck = false;
+    tinp.placeholder = 'Spanischer Satz …';
+    tbox.appendChild(tinp);
+    tinp.focus();
+    nextPrefetch = fetchCard(card.concept_id).catch(() => null);
+    return;
+  }
 
   const parts = card.sentence.split('____');
   const box = document.getElementById('sentence-box');
@@ -353,7 +379,7 @@ function showHint() {
   const el = document.getElementById('hint-box');
   el.textContent = 'Hinweis: ';
   const sp = document.createElement('span');
-  sp.textContent = current.hint;
+  sp.textContent = current.mode === 'translate' ? `Schlüsselwort: ${current.target}` : current.hint;
   el.appendChild(sp);
   document.getElementById('cloze-input')?.focus();
 }
@@ -364,38 +390,21 @@ function showTrans() {
   const el = document.getElementById('hint-box');
   el.textContent = 'DE: ';
   const sp = document.createElement('span');
-  sp.textContent = current.translation || current.hint;
+  sp.textContent = current.mode === 'translate' ? `Schlüsselwort: ${current.target}` : (current.translation || current.hint);
   el.appendChild(sp);
   document.getElementById('cloze-input')?.focus();
 }
 
-async function submitAnswer() {
-  if (!current || answered) return;
-  const inp = document.getElementById('cloze-input');
-  const val = (inp ? inp.value : '').trim();
-  if (!val) return;
+function showResult(res) {
   const btn = document.getElementById('btn-submit');
-  btn.disabled = true;
-
-  const r = await fetch('/api/answer', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      concept_id: current.concept_id,
-      sentence: current.sentence,
-      expected: current.expected,
-      user_answer: val,
-      used_hint: usedHint,
-      use_llm: false,
-    }),
-  });
-  const res = await r.json();
+  const inp = document.getElementById('cloze-input');
   btn.disabled = false;
   answered = true;
-  nextPrefetch = null;
-
+  pendingPayload = null;
+  document.getElementById('btn-override').style.display = 'none';
   if (inp) {
     inp.disabled = true;
+    inp.classList.remove('ok', 'err');
     inp.classList.add(res.is_correct ? 'ok' : 'err');
   }
   const fb = document.getElementById('feedback');
@@ -423,8 +432,72 @@ async function submitAnswer() {
   }
 }
 
+async function postAnswer(payload) {
+  const r = await fetch('/api/answer', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  return await r.json();
+}
+
+async function submitAnswer() {
+  if (!current || answered) return;
+  const inp = document.getElementById('cloze-input');
+  const val = (inp ? inp.value : '').trim();
+  if (!val) return;
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+
+  const isTr = current.mode === 'translate';
+  const payload = {
+    concept_id: current.concept_id,
+    sentence: current.sentence,
+    expected: current.expected,
+    user_answer: val,
+    used_hint: usedHint,
+    use_llm: false,
+    mode: current.mode || 'cloze',
+    defer_wrong: isTr,
+  };
+  const res = await postAnswer(payload);
+  nextPrefetch = null;
+
+  if (res.committed === false) { // wrong translation: not recorded yet, learner may confirm own variant
+    btn.disabled = false;
+    answered = true;
+    pendingPayload = { ...payload, defer_wrong: false };
+    inp.disabled = true;
+    inp.classList.add('err');
+    document.getElementById('feedback').className = 'feedback err';
+    document.getElementById('fb-text').textContent = res.feedback;
+    document.getElementById('fb-meta').textContent = `Ähnlichkeit ${Math.round(res.ratio * 100)}% · war deine Variante auch richtig?`;
+    document.getElementById('btn-submit').style.display = 'none';
+    document.getElementById('btn-next').style.display = 'inline-block';
+    document.getElementById('btn-override').style.display = 'inline-block';
+    return;
+  }
+  showResult(res);
+}
+
+async function overrideCorrect() {
+  if (!pendingPayload) return;
+  const payload = { ...pendingPayload, force_correct: true };
+  pendingPayload = null;
+  const res = await postAnswer(payload);
+  showResult(res);
+}
+
+async function flushPending() {
+  if (!pendingPayload) return;
+  const payload = pendingPayload;
+  pendingPayload = null;
+  await postAnswer(payload);
+}
+
 async function loadNext() {
   clearAutoNext();
+  await flushPending();
   const bonus = showingDone;
   const card = (!bonus && nextPrefetch ? await nextPrefetch : null) || await fetchCard(current ? current.concept_id : null, bonus);
   nextPrefetch = null;

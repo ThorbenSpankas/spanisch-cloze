@@ -44,3 +44,9 @@ Siehe auch [`AGENTS.md`](AGENTS.md). Neue Karten aus Unterrichtsfotos gehören a
 - Hinweis: Bandgrenzen hängen von der Kartenliste ab; kommen neue Karten in eine Gruppe, können einzelne Karten den Band wechseln (FSRS-Stand bleibt).
 - **Laptop-App (`app.py`) und PWA (`docs/`) nutzen dieselbe Logik** (Tageslimit 30, Bereichs-Gesundheit, Booster, Intervall-Multiplikator); `tests/test_parity.py` prüft, dass beide jeder Karte denselben Knoten geben.
 - Tests: `node tests/nodes.test.mjs && node tests/adapt.test.mjs && .venv/bin/python tests/test_parity.py && .venv/bin/python tests/test_api_smoke.py`
+
+### Übersetzungsaufgaben (`docs/translate.js` = `translate.py`)
+- Bereits bekannte Satzkarten (≥ 2 Wiederholungen als Lückentext) werden mit 30 % Wahrscheinlichkeit als **„Übersetze ins Spanische“** gefragt: deutscher Satz → ganzer spanischer Satz. Wortkarten („Spanisch für …“), abgeschnittene oder `;`-Glossar-Karten sind ausgenommen (≈ 40 % der Karten kommen in Frage).
+- Bewertung tolerant: Groß-/Kleinschreibung & Satzzeichen egal; nur Akzentfehler oder ≥ 92 % Ähnlichkeit (Tippfehler) = Hard; sonst falsch. Eine **falsche Antwort wird erst beim Weiter gebucht** – mit **„War auch richtig ✓“** zählt die eigene Variante als richtig (Good).
+- Hinweis-Taste zeigt das Schlüsselwort (zählt als Hinweis → Hard). Bereichs-Gesundheit und FSRS laufen unverändert über dieselbe Karte.
+- Tests: `node tests/translate.test.mjs && .venv/bin/python tests/test_parity_translate.py`
