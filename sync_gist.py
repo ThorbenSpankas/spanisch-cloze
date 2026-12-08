@@ -102,6 +102,8 @@ def export_local_state(conn: sqlite3.Connection) -> dict[str, Any]:
             "correct": int(r["correct_count"]),
             "stability": float(fsrs_data.get("stability") or 0.0),
             "difficulty": float(fsrs_data.get("difficulty") or 5.0),
+            "state": int(fsrs_data["state"]) if fsrs_data.get("state") in (1, 2, 3) else 2,
+            "step": fsrs_data.get("step"),
             "due": due_ms,
             "lastReview": last_ms,
         }
@@ -166,10 +168,15 @@ def merge_remote_into_db(conn: sqlite3.Connection, remote: dict[str, Any]) -> tu
                 continue
 
             due_ms = int(rc.get("due") or remote_last_ms or int(time.time() * 1000))
-            stability = max(0.01, float(rc.get("stability") or 0.1))
+            stability = max(0.001, float(rc.get("stability") or 0.1))
             difficulty = min(10.0, max(1.0, float(rc.get("difficulty") or 5.0)))
-            state_val = 2 if (stability >= 0.5 and (due_ms - remote_last_ms) >= 3600_000) else 1
-            step_val = None if state_val == 2 else 1
+            raw_state = rc.get("state")
+            if raw_state in (1, 2, 3):
+                state_val = int(raw_state)
+                step_val = None if state_val == 2 else (int(rc["step"]) if rc.get("step") is not None else 0)
+            else:
+                state_val = 2 if (stability >= 0.5 and (due_ms - remote_last_ms) >= 3600_000) else 1
+                step_val = None if state_val == 2 else 1
             card_id = existing_fsrs.get("card_id") or int(remote_last_ms or time.time() * 1000)
 
             fsrs_dict = {

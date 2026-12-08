@@ -13,7 +13,7 @@ import random
 import re
 import sqlite3
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -617,7 +617,7 @@ async def submit_answer(body: AnswerIn) -> dict[str, Any]:
         _, node_map, health, _ = _node_context(conn)
     mult = interval_multiplier((health.get(node_map.get(row["slug"])) or {}).get("status"))
     if rating_name != "Again" and mult != 1.0 and new_card.state == State.Review and new_card.last_review:
-        new_card.due = new_card.last_review + (new_card.due - new_card.last_review) * mult
+        new_card.due = new_card.last_review + max(timedelta(days=1), (new_card.due - new_card.last_review) * mult)
     new_due_ts = new_card.due.timestamp()
     retrievability = scheduler.get_card_retrievability(new_card)
 

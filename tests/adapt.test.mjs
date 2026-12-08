@@ -38,13 +38,17 @@ assert.equal(health.get('N_weak').n, 8);
 assert.equal(health.get('N_strong').status, 'strong');
 assert.equal(health.get('N_ok').status, 'ok');
 
-// intervals: multiplier only changes due, never stability
-const base = reviewCard(undefined, Rating.Good, now);
-const weak = reviewCard(undefined, Rating.Good, now, intervalMultiplier('weak'));
-const strong = reviewCard(undefined, Rating.Good, now, intervalMultiplier('strong'));
+// intervals: multiplier only changes due in Review state (min 1 day), never stability
+const step1 = reviewCard(undefined, Rating.Good, now);
+assert.equal(step1.first, now);
+assert.equal(step1.due, now + 10 * 60e3); // FSRS-6 learning step 1 -> 10 min
+const rev = reviewCard(step1, Rating.Good, now + 10 * 60e3); // graduates to Review
+const base = reviewCard(rev, Rating.Good, now + 3 * D);
+const weak = reviewCard(rev, Rating.Good, now + 3 * D, intervalMultiplier('weak'));
+const strong = reviewCard(rev, Rating.Good, now + 3 * D, intervalMultiplier('strong'));
 assert.equal(weak.stability, base.stability);
 assert.ok(weak.due < base.due && base.due < strong.due);
-const again = reviewCard(base, Rating.Again, now + D, intervalMultiplier('strong'));
-assert.equal(again.due, now + D + 60e3);
-assert.equal(base.first, now);
+assert.ok(weak.due - (now + 3 * D) >= D); // never sub-day in Review
+const again = reviewCard(base, Rating.Again, now + 10 * D, intervalMultiplier('strong'));
+assert.equal(again.due, now + 10 * D + 10 * 60e3); // FSRS-6 relearning step -> 10 min
 console.log('adapt tests OK');
