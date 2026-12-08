@@ -37,9 +37,10 @@ Siehe auch [`AGENTS.md`](AGENTS.md). Neue Karten aus Unterrichtsfotos gehören a
 - **Automatische Anpassung:** schwach → Intervalle ×0,7, keine neuen Karten aus dem Bereich, Booster-Wiederholung von Karten mit Abrufwahrscheinlichkeit < 85 %. Stark → Intervalle ×1,15, neue Inhalte bevorzugt von dort.
 - Tests: `node tests/adapt.test.mjs`
 
-### Unabhängige Lernpfade (`docs/nodes.js`)
-- 35 Knoten statt 21, jeder wird einzeln bewertet. **Grammatik (12), Wortschatz-Bänder, Chunks und Themenbereiche haben keine Voraussetzungen** mehr (Subjuntivo ohne Perfekt-Pflicht usw.).
-- Wortschatz: Top-1000 pro Niveau (A1/A2/B1) in 13–15er-Bänder nach Frequenz-/ID-Reihenfolge geteilt. Themen: Alltag, Madrid & Smalltalk, Business, Quant, Tech.
-- Gleichzeitig offen (neue Karten fließen nur dorthin): Grammatik 5, Wortschatz 3, Chunks 2, Themen 2, Notizen/Archiv 1. Reihenfolge bleibt: bereits begonnene Knoten zuerst, dann nach Position.
-- Notizen-Kette und das große Archiv (MT/Read2Speak) bleiben sequenziell.
-- Tests: `node tests/nodes.test.mjs`
+### Unabhängige Lernpfade (`docs/nodes.js` = `nodes.py`)
+- **Keine Voraussetzungen zwischen Knoten.** Jeder Knoten wird einzeln bewertet; nur die Zahl gleichzeitig *offener* Knoten pro Spur ist begrenzt (Grammatik 4, Wortschatz 3, Chunks 2, Themen 2, Notizen 1, Unterricht 1, je Archiv-Quelle 1).
+- **Inhaltliche Gruppen** (`tools/make_groups.py` → `docs/groups.json`/`groups.js`): Wortschatz in 8 Gruppen (Verben, Körper, Menschen, Adjektive, Partikeln/Zahlen, Natur/Orte, Alltag/Dinge, Abstrakta), Chunks in 5 Gruppen (Diskursmarker, Zeit, feste Verben, Präpositionen, Dialog). Große Gruppen werden in Bänder ≤ 20 Karten geteilt.
+- **Notizen** in Bändern à 3 Unterrichtsstunden, **Archiv** (Michel Thomas Vokabeln/Sätze/Texte, Read2Speak, Mix) je Quelle eigene Spur mit Bändern à 40 Karten. Themen: Alltag, Madrid, Business, Quant, Tech.
+- Hinweis: Bandgrenzen hängen von der Kartenliste ab; kommen neue Karten in eine Gruppe, können einzelne Karten den Band wechseln (FSRS-Stand bleibt).
+- **Laptop-App (`app.py`) und PWA (`docs/`) nutzen dieselbe Logik** (Tageslimit 30, Bereichs-Gesundheit, Booster, Intervall-Multiplikator); `tests/test_parity.py` prüft, dass beide jeder Karte denselben Knoten geben.
+- Tests: `node tests/nodes.test.mjs && node tests/adapt.test.mjs && .venv/bin/python tests/test_parity.py && .venv/bin/python tests/test_api_smoke.py`

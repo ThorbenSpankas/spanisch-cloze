@@ -407,7 +407,8 @@ function computeDagState(cards) {
 
   const allStats = [...stats.values()];
   const frontier = [];
-  for (const [tr, cap] of Object.entries(TRACK_CAPS)) {
+  for (const tr of new Set(allStats.map(st => st.track))) {
+    const cap = TRACK_CAPS[tr] ?? 1;
     const cands = allStats
       .filter(s => s.track === tr && s.unlocked && s.unseen > 0)
       .sort(compareNodePriority);

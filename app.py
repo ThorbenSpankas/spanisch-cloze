@@ -20,9 +20,13 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from fsrs import Card, Rating, Scheduler
+from fsrs import Card, Rating, Scheduler, State
 from pydantic import BaseModel
 
+import nodes as nd
+from adapt import (
+    BONUS_NEW_STEP, BOOSTER_R, DAILY_NEW_LIMIT, WEAK_MIN_N, interval_multiplier, iso_to_ts, new_today, node_health,
+)
 from sync_gist import get_sync_status, sync_now
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -228,40 +232,26 @@ class AnswerIn(BaseModel):
     use_llm: bool = False
 
 
-ARCHIVE_PREFIXES = ("mt_", "apkg_", "master_", "fill_", "mta_")
 SOLID_STABILITY = 1.5
 UNLOCK_RATIO = 0.75
 NODE_UNSTABLE_CAP = 4
-MAX_ACTIVE_GRAMMAR = 2
-ARCHIVE_BATCH_SIZE = 50
-
-CORE_NODES: list[tuple[str, str, str, tuple[str, ...]]] = [
-    ("g_ser", "G", "Sein & Fragen", ()),
-    ("g_pres", "G", "Top-Verben Präsens", ()),
-    ("g_periph", "G", "Periphrasen", ("g_pres",)),
-    ("g_pron", "G", "Pronomen & Gustar", ("g_pres",)),
-    ("g_perf", "G", "Perfekt", ("g_pres",)),
-    ("g_por", "G", "Por/Para & Raum", ("g_ser",)),
-    ("g_past", "G", "Indefinido vs. Imperfecto", ("g_pres",)),
-    ("g_fut", "G", "Futuro & Condicional", ("g_pres",)),
-    ("g_imp", "G", "Imperativ", ("g_pres", "g_pron")),
-    ("g_plusc", "G", "Pluscuamperfecto & Indirekt", ("g_perf", "g_past")),
-    ("g_subj", "G", "Subjuntivo & Si-Sätze", ("g_pres", "g_past", "g_fut")),
-    ("g_c1", "G", "C1 Grammatik", ("g_subj", "g_plusc")),
-    ("w_a1", "W", "Wortschatz A1", ()),
-    ("w_a2", "W", "Wortschatz A2", ("w_a1",)),
-    ("w_b1", "W", "Wortschatz B1–B2", ("w_a2",)),
-    ("c_a2", "C", "Dialog & Chunks A1–A2", ()),
-    ("c_b1", "C", "Chunks & Alltag B1", ("c_a2",)),
-    ("c_b2", "C", "Chunks, Madrid & Business B2", ("c_b1",)),
-    ("n_a2", "N", "Notizen A2", ()),
-    ("n_b1", "N", "Notizen B1", ("n_a2",)),
-    ("n_b2", "N", "Notizen B2–C1", ("n_b1",)),
-]
+BONUS_PATH = Path.home() / ".config" / "spanisch-trainer" / "bonus.json"
 
 
-def is_archive_slug(slug: str) -> bool:
-    return any(slug.startswith(prefix) for prefix in ARCHIVE_PREFIXES)
+def _bonus_new_today() -> int:
+    try:
+        b = json.loads(BONUS_PATH.read_text(encoding="utf-8"))
+        return int(b["extra"]) if b.get("day") == datetime.now().date().isoformat() else 0
+    except Exception:
+        return 0
+
+
+def _grant_bonus_new() -> None:
+    BONUS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BONUS_PATH.write_text(
+        json.dumps({"day": datetime.now().date().isoformat(), "extra": _bonus_new_today() + BONUS_NEW_STEP}),
+        encoding="utf-8",
+    )
 
 
 def _card_stability(row: sqlite3.Row) -> float:
@@ -280,95 +270,33 @@ def _is_unstable(row: sqlite3.Row) -> bool:
     return int(row["reps"] or 0) > 0 and _card_stability(row) < SOLID_STABILITY
 
 
-def _core_node(slug: str, category: str, cefr: str) -> str:
-    if slug.startswith(("ck_01_", "ser_")):
-        return "g_ser"
-    if slug.startswith("ck_02_"):
-        return "g_pres"
-    if slug.startswith("ck_03_"):
-        return "g_periph"
-    if slug.startswith(("ck_05_", "pronomen_", "reflexiv_")):
-        return "g_pron"
-    if slug.startswith("ck_06_"):
-        return "g_perf"
-    if slug.startswith(("ck_11_", "por_", "para_", "konnektor_")):
-        return "g_por"
-    if slug.startswith(("ck_07_", "imperfecto_", "indefinido_")):
-        return "g_past"
-    if slug.startswith(("ck_09_", "condicional_")):
-        return "g_fut"
-    if slug.startswith("ck_10_"):
-        return "g_imp"
-    if slug.startswith("ck_08_"):
-        return "g_plusc"
-    if slug.startswith(("ck_12_", "subjuntivo_")):
-        return "g_subj"
-    if slug.startswith("exp_") and category == "C1 Grammatik":
-        return "g_c1"
-    if slug.startswith("freq_") and cefr == "A1":
-        return "w_a1"
-    if slug.startswith("freq_") and cefr == "A2":
-        return "w_a2"
-    if slug.startswith("freq_"):
-        return "w_b1"
-    if slug.startswith("ck_04_") or (slug.startswith("chunk_") and cefr in ("A1", "A2")):
-        return "c_a2"
-    if (
-        slug.startswith(("chunk_", "exp_", "cv_", "vokabel_")) and cefr == "B1"
-    ) or slug.startswith("unterricht_"):
-        return "c_b1"
-    if slug.startswith(("chunk_", "exp_", "cv_", "vokabel_")):
-        return "c_b2"
-    if slug.startswith("notizen_") and cefr in ("A1", "A2"):
-        return "n_a2"
-    if slug.startswith("notizen_") and cefr == "B1":
-        return "n_b1"
-    return "n_b2"
-
-
-def _archive_sort_key(row: sqlite3.Row) -> tuple[int, str]:
-    cefr = row["cefr"]
-    cat = row["category"]
-    if cefr in ("A1", "A2"):
-        tier = 0
-    elif cefr == "B1" and cat == "Michel Thomas (Sätze)":
-        tier = 1
-    elif cefr == "B1" and cat == "Read2Speak & Bücher":
-        tier = 2
-    elif cefr == "B1":
-        tier = 3
-    else:
-        tier = 4
-    return (tier, row["slug"])
-
-
-def assign_nodes(rows: list[sqlite3.Row]) -> dict[int, str]:
-    node_map: dict[int, str] = {}
-    archive_rows: list[sqlite3.Row] = []
-    for row in rows:
-        if is_archive_slug(row["slug"]):
-            archive_rows.append(row)
-        else:
-            node_map[row["id"]] = _core_node(row["slug"], row["category"], row["cefr"])
-    archive_rows.sort(key=_archive_sort_key)
-    for idx, row in enumerate(archive_rows):
-        wave = idx // ARCHIVE_BATCH_SIZE
-        node_map[row["id"]] = f"a_{wave:02d}"
-    return node_map
+def _node_context(conn: sqlite3.Connection) -> tuple[list[sqlite3.Row], dict[str, str], dict[str, dict], dict[str, float]]:
+    """rows, slug->node, node health, slug->first-review ts (only started cards)."""
+    rows = conn.execute("SELECT * FROM concepts").fetchall()
+    node_map = nd.assign_nodes((r["slug"], r["category"], r["cefr"]) for r in rows)
+    revs = conn.execute(
+        "SELECT c.slug AS slug, r.is_correct AS ok FROM reviews r JOIN concepts c ON c.id = r.concept_id "
+        "ORDER BY r.ts DESC LIMIT 600"
+    ).fetchall()
+    health = node_health([(r["slug"], bool(r["ok"])) for r in revs], node_map.get)
+    firsts = {
+        r["slug"]: iso_to_ts(r["first_ts"])
+        for r in conn.execute(
+            "SELECT c.slug AS slug, MIN(r.ts) AS first_ts FROM reviews r JOIN concepts c ON c.id = r.concept_id "
+            "WHERE c.reps > 0 GROUP BY c.slug"
+        ).fetchall()
+    }
+    return rows, node_map, health, firsts
 
 
 def compute_dag_state(
-    rows: list[sqlite3.Row], node_map: dict[int, str]
+    rows: list[sqlite3.Row], node_map: dict[str, str], health: dict[str, dict]
 ) -> dict[str, Any]:
     grouped: dict[str, list[sqlite3.Row]] = {}
     for row in rows:
-        grouped.setdefault(node_map[row["id"]], []).append(row)
+        grouped.setdefault(node_map[row["slug"]], []).append(row)
 
-    nodes_meta: list[tuple[str, str, str, tuple[str, ...]]] = list(CORE_NODES)
-    archive_ids = sorted(nid for nid in grouped if nid.startswith("a_"))
-    for idx, aid in enumerate(archive_ids):
-        prereq = ("n_b2",) if idx == 0 else (archive_ids[idx - 1],)
-        nodes_meta.append((aid, "N", f"Archiv {idx + 1}", prereq))
+    nodes_meta, archive_ids = nd.build_nodes_meta(node_map)
 
     stats: dict[str, dict[str, Any]] = {}
     for order, (nid, track, label, prereqs) in enumerate(nodes_meta):
@@ -383,53 +311,29 @@ def compute_dag_state(
             or (solid / total >= UNLOCK_RATIO)
             or (unseen == 0 and solid / total >= 0.70)
         )
-        throttled = unstable >= NODE_UNSTABLE_CAP
+        h = health.get(nid) or {"n": 0, "acc": 1.0, "status": "ok"}
+        throttled = unstable >= NODE_UNSTABLE_CAP or h["status"] == "weak"
         stats[nid] = {
-            "id": nid,
-            "track": track,
-            "label": label,
-            "prereqs": prereqs,
-            "order": order,
-            "total": total,
-            "seen": seen,
-            "solid": solid,
-            "unstable": unstable,
-            "unseen": unseen,
-            "mastered": mastered,
-            "throttled": throttled,
-            "unlocked": False,
+            "id": nid, "track": track, "label": label, "prereqs": prereqs, "order": order,
+            "total": total, "seen": seen, "solid": solid, "unstable": unstable, "unseen": unseen,
+            "mastered": mastered, "throttled": throttled, "health": h, "unlocked": False,
         }
-
     for st in stats.values():
         st["unlocked"] = all(stats[p]["mastered"] for p in st["prereqs"])
 
-    # Active frontier per track
-    frontier: list[dict[str, Any]] = []
-    g_cands = sorted(
-        (
-            st
-            for st in stats.values()
-            if st["track"] == "G" and st["unlocked"] and st["unseen"] > 0
-        ),
-        key=lambda s: (s["throttled"], s["mastered"], not (s["seen"] > 0), s["order"]),
-    )
-    g_healthy = [s for s in g_cands if not s["throttled"]]
-    frontier.extend(g_healthy[:MAX_ACTIVE_GRAMMAR] if g_healthy else g_cands[:1])
+    def prio(s: dict[str, Any]) -> tuple:
+        return (s["throttled"], s["mastered"], not (s["seen"] > 0), s["order"])
 
-    for tr in ("W", "C", "N"):
-        t_cands = sorted(
-            (
-                st
-                for st in stats.values()
-                if st["track"] == tr and st["unlocked"] and st["unseen"] > 0
-            ),
-            key=lambda s: (s["throttled"], s["mastered"], not (s["seen"] > 0), s["order"]),
+    frontier: list[dict[str, Any]] = []
+    tracks = list(dict.fromkeys(st["track"] for st in stats.values()))
+    for tr in tracks:
+        cap = nd.TRACK_CAPS.get(tr, 1)
+        cands = sorted(
+            (st for st in stats.values() if st["track"] == tr and st["unlocked"] and st["unseen"] > 0),
+            key=prio,
         )
-        t_healthy = [s for s in t_cands if not s["throttled"]]
-        if t_healthy:
-            frontier.append(t_healthy[0])
-        elif t_cands:
-            frontier.append(t_cands[0])
+        healthy = [s for s in cands if not s["throttled"]]
+        frontier.extend(healthy[:cap] if healthy else cands[:1])
 
     healthy_frontier = [s for s in frontier if not s["throttled"]]
     pick_nodes = healthy_frontier if healthy_frontier else sorted(
@@ -437,62 +341,54 @@ def compute_dag_state(
         key=lambda s: (s["unstable"], s["order"]),
     )
 
+    archive_set = set(archive_ids)
     non_empty_core = [
-        stats[nid] for nid, _, _, _ in CORE_NODES if stats[nid]["total"] > 0
+        stats[nid] for nid, _, _, _ in nodes_meta if nid not in archive_set and stats[nid]["total"] > 0
     ]
-    mastered_core = sum(1 for st in non_empty_core if st["mastered"])
-    archive_mastered = sum(1 for aid in archive_ids if stats[aid]["mastered"])
-    throttled_labels = [
-        st["label"]
-        for st in stats.values()
-        if st["unlocked"] and st["unseen"] > 0 and st["throttled"]
-    ]
-
+    areas = [s for s in stats.values() if s["health"]["n"] >= WEAK_MIN_N]
+    fmt = lambda s: f"{s['label']} {round(s['health']['acc'] * 100)}%"
     progress = {
-        "mastered_core": mastered_core,
+        "mastered_core": sum(1 for st in non_empty_core if st["mastered"]),
         "total_core": len(non_empty_core),
-        "archive_waves_mastered": archive_mastered,
-        "unlocked_cards": sum(
-            st["total"] for st in stats.values() if st["unlocked"] and st["total"] > 0
-        ),
+        "archive_waves_mastered": sum(1 for aid in archive_ids if stats[aid]["mastered"]),
+        "unlocked_cards": sum(st["total"] for st in stats.values() if st["unlocked"] and st["total"] > 0),
         "total_cards": len(rows),
         "active_nodes": [
             {
-                "id": st["id"],
-                "track": st["track"],
-                "label": st["label"],
-                "solid": st["solid"],
-                "total": st["total"],
-                "unstable": st["unstable"],
-                "throttled": st["throttled"],
+                "id": st["id"], "track": st["track"], "label": st["label"], "solid": st["solid"],
+                "total": st["total"], "unstable": st["unstable"], "throttled": st["throttled"],
             }
             for st in frontier
         ],
-        "throttled_nodes": throttled_labels,
+        "throttled_nodes": [
+            st["label"] for st in stats.values() if st["unlocked"] and st["unseen"] > 0 and st["throttled"]
+        ],
+        "weak_areas": [fmt(s) for s in areas if s["health"]["status"] == "weak"],
+        "strong_areas": [fmt(s) for s in areas if s["health"]["status"] == "strong"],
     }
-    return {
-        "stats": stats,
-        "frontier": frontier,
-        "pick_nodes": pick_nodes,
-        "progress": progress,
-    }
+    return {"stats": stats, "frontier": frontier, "pick_nodes": pick_nodes, "progress": progress}
 
 
 def pick_next_concept(
     conn: sqlite3.Connection,
     exclude_id: int | None = None,
     plan: str = "auto",
-) -> tuple[sqlite3.Row, dict[str, Any]]:
+) -> tuple[sqlite3.Row | None, dict[str, Any]]:
+    """Returns (row, progress); row is None when today's new-card quota is used up and nothing is due."""
     mode = "all" if plan == "all" else "auto"
     now_ts = datetime.now(timezone.utc).timestamp()
-    all_rows = conn.execute("SELECT * FROM concepts").fetchall()
-    node_map = assign_nodes(all_rows)
-    dag = compute_dag_state(all_rows, node_map)
+    all_rows, node_map, health, firsts = _node_context(conn)
+    dag = compute_dag_state(all_rows, node_map, health)
     prog = dag["progress"]
+    quota = DAILY_NEW_LIMIT + _bonus_new_today()
+    done_today = new_today(firsts)
+    prog["new_today"] = done_today
+    prog["daily_limit"] = quota
+    quota_left = quota - done_today
 
     exclude_row = next((r for r in all_rows if r["id"] == exclude_id), None)
     exclude_cat = exclude_row["category"] if exclude_row else None
-    exclude_node = node_map[exclude_id] if exclude_row else None
+    exclude_node = node_map[exclude_row["slug"]] if exclude_row else None
 
     # 1. Overdue started cards first (strict FSRS across all started cards)
     overdue = sorted(
@@ -506,11 +402,30 @@ def pick_next_concept(
     if overdue:
         return overdue[0], prog
 
-    # 2. Async Multi-Track i+1 unseen card
+    # 1b. Booster: in weak areas re-drill seen cards whose recall probability already fell
+    boost, boost_r = None, BOOSTER_R
+    for r in all_rows:
+        if r["id"] == exclude_id or int(r["reps"] or 0) <= 0:
+            continue
+        if dag["stats"][node_map[r["slug"]]]["health"]["status"] != "weak":
+            continue
+        ret = scheduler.get_card_retrievability(Card.from_dict(json.loads(r["fsrs_json"])))
+        if ret < boost_r:
+            boost, boost_r = r, ret
+    if boost is not None:
+        return boost, prog
+
+    # 2. New cards (within the daily quota)
+    stats = dag["stats"]
+    if quota_left <= 0:
+        has_unseen = any(
+            int(r["reps"] or 0) == 0 and (mode == "all" or stats[node_map[r["slug"]]]["unlocked"])
+            for r in all_rows
+        )
+        if has_unseen:
+            return None, prog
     if mode == "all":
-        unseen = [
-            r for r in all_rows if int(r["reps"] or 0) == 0 and r["id"] != exclude_id
-        ]
+        unseen = [r for r in all_rows if int(r["reps"] or 0) == 0 and r["id"] != exclude_id]
         if unseen:
             diff_cat = [r for r in unseen if r["category"] != exclude_cat]
             return random.choice(diff_cat or unseen), prog
@@ -518,16 +433,17 @@ def pick_next_concept(
         pick_nodes = dag["pick_nodes"]
         if pick_nodes:
             cands = (
-                [s for s in pick_nodes if s["id"] != exclude_node]
-                if len(pick_nodes) > 1
-                else pick_nodes
-            )
-            weights = [2.0 if s["seen"] > 0 else 1.0 for s in cands]
-            chosen_node = random.choices(cands, weights=weights, k=1)[0]
+                [s for s in pick_nodes if s["id"] != exclude_node] if len(pick_nodes) > 1 else pick_nodes
+            ) or pick_nodes
+            weights = [
+                (2.0 if s["seen"] > 0 else 1.0) * (1.5 if s["health"]["status"] == "strong" else 1.0)
+                for s in cands
+            ]
+            chosen = random.choices(cands, weights=weights, k=1)[0]
             node_unseen = [
                 r
                 for r in all_rows
-                if node_map[r["id"]] == chosen_node["id"]
+                if node_map[r["slug"]] == chosen["id"]
                 and int(r["reps"] or 0) == 0
                 and r["id"] != exclude_id
             ]
@@ -536,15 +452,10 @@ def pick_next_concept(
                 return random.choice(diff_cat or node_unseen), prog
 
     # 3. Soonest due fallback within eligible pool
-    stats = dag["stats"]
     eligible = (
         all_rows
         if mode == "all"
-        else [
-            r
-            for r in all_rows
-            if stats[node_map[r["id"]]]["unlocked"] or int(r["reps"] or 0) > 0
-        ]
+        else [r for r in all_rows if stats[node_map[r["slug"]]]["unlocked"] or int(r["reps"] or 0) > 0]
     ) or all_rows
     eligible_sorted = sorted(eligible, key=lambda r: float(r["due_ts"]))
     for r in eligible_sorted:
@@ -558,9 +469,15 @@ async def get_next_card(
     exclude_id: int | None = None,
     use_llm: bool = False,
     plan: str = "auto",
+    bonus: bool = False,
 ) -> dict[str, Any]:
+    if bonus:
+        _grant_bonus_new()
     with get_db() as conn:
         row, progress = pick_next_concept(conn, exclude_id, plan=plan)
+
+    if row is None:  # daily new-card quota used up and nothing is due
+        return {"done": True, "progress": progress, "bonus_step": BONUS_NEW_STEP}
 
     target = row["target"]
     llm_ok = False
@@ -655,6 +572,13 @@ async def submit_answer(body: AnswerIn) -> dict[str, Any]:
     card = Card.from_dict(json.loads(row["fsrs_json"]))
     rating_enum = getattr(Rating, rating_name)
     new_card, _ = scheduler.review_card(card, rating_enum)
+
+    # Area health -> interval multiplier (only the schedule moves, never the FSRS memory state)
+    with get_db() as conn:
+        _, node_map, health, _ = _node_context(conn)
+    mult = interval_multiplier((health.get(node_map.get(row["slug"])) or {}).get("status"))
+    if rating_name != "Again" and mult != 1.0 and new_card.state == State.Review and new_card.last_review:
+        new_card.due = new_card.last_review + (new_card.due - new_card.last_review) * mult
     new_due_ts = new_card.due.timestamp()
     retrievability = scheduler.get_card_retrievability(new_card)
 

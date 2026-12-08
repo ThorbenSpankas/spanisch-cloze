@@ -260,7 +260,9 @@ function applyPlanUi() {
       const brakeText = (progressInfo.throttled_nodes && progressInfo.throttled_nodes.length)
         ? ` · Bremse: ${progressInfo.throttled_nodes.join(', ')}`
         : '';
-      btn.title = `Async-Tracks (${progressInfo.mastered_core}/${progressInfo.total_core} Skills · ${progressInfo.unlocked_cards}/${progressInfo.total_cards} aktiv): ${activeText}${brakeText}`;
+      const weakText = (progressInfo.weak_areas || []).join(', ') || '–';
+      const strongText = (progressInfo.strong_areas || []).join(', ') || '–';
+      btn.title = `Heute neu ${progressInfo.new_today ?? 0}/${progressInfo.daily_limit ?? 30} · Async-Tracks (${progressInfo.mastered_core}/${progressInfo.total_core} Skills): ${activeText}${brakeText} · Schwach: ${weakText} · Stark: ${strongText}`;
     } else {
       btn.textContent = 'Auto';
       btn.title = 'Async Multi-Track Progression aktiv (Klick wechselt zu Alle)';
@@ -284,9 +286,11 @@ function togglePlan() {
   loadNext();
 }
 
-async function fetchCard(excludeId) {
+let showingDone = false;
+async function fetchCard(excludeId, bonus = false) {
   const params = new URLSearchParams();
   params.set('plan', studyPlan);
+  if (bonus) params.set('bonus', 'true');
   if (excludeId) params.set('exclude_id', excludeId);
   const r = await fetch('/api/next?' + params.toString());
   return await r.json();
@@ -294,13 +298,32 @@ async function fetchCard(excludeId) {
 
 function renderCard(card) {
   clearAutoNext();
-  current = card;
-  answered = false;
-  usedHint = false;
   if (card.progress) {
     progressInfo = card.progress;
     applyPlanUi();
   }
+  showingDone = !!card.done;
+  const nextBtn = document.getElementById('btn-next');
+  nextBtn.firstChild.textContent = 'Nächster Satz ';
+  const kbd = nextBtn.querySelector('.kbd'); if (kbd) kbd.style.display = card.done ? 'none' : '';
+  if (showingDone) {
+    current = null;
+    answered = true;
+    const p = card.progress || {};
+    document.getElementById('c-meta').textContent = 'Tagesziel erreicht ✓';
+    document.getElementById('sentence-box').textContent =
+      `${p.daily_limit ?? 30} neue Karten gelernt, alle fälligen Wiederholungen erledigt. Bis morgen!`;
+    document.getElementById('hint-box').innerHTML = '';
+    document.getElementById('feedback').className = 'feedback';
+    document.getElementById('btn-submit').style.display = 'none';
+    nextBtn.firstChild.textContent = `Trotzdem +${card.bonus_step || 10} neue `;
+    nextBtn.style.display = 'inline-block';
+    nextPrefetch = null;
+    return;
+  }
+  current = card;
+  answered = false;
+  usedHint = false;
   document.getElementById('c-meta').textContent = `${card.category} · ${card.cefr}`;
   document.getElementById('hint-box').innerHTML = '';
   document.getElementById('feedback').className = 'feedback';
@@ -402,7 +425,8 @@ async function submitAnswer() {
 
 async function loadNext() {
   clearAutoNext();
-  const card = (nextPrefetch ? await nextPrefetch : null) || await fetchCard(current ? current.concept_id : null);
+  const bonus = showingDone;
+  const card = (!bonus && nextPrefetch ? await nextPrefetch : null) || await fetchCard(current ? current.concept_id : null, bonus);
   nextPrefetch = null;
   renderCard(card);
 }
@@ -410,6 +434,7 @@ async function loadNext() {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
+    if (showingDone) return; // bonus only via explicit button tap
     if (answered) loadNext(); else submitAnswer();
   } else if (document.activeElement?.id !== 'cloze-input') {
     if (e.key.toLowerCase() === 'h') showHint();
