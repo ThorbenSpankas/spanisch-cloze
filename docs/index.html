@@ -354,6 +354,8 @@ function clearAutoNext() {
   }
 }
 let syncInFlight = false;
+let syncQueued = false;
+let syncQueuedForce = false;
 let lastSyncAt = 0;
 let studyPlan = localStorage.getItem(PLAN_KEY) === 'all' ? 'all' : 'auto';
 
@@ -644,8 +646,14 @@ function statesDiffer(remote) {
 
 async function syncWithGist(forcePush = false) {
   const cfg = getSyncCfg();
-  if (!cfg || syncInFlight) return { ok: false, unconfigured: !cfg };
+  if (!cfg) return { ok: false, unconfigured: true };
+  if (syncInFlight) {
+    syncQueued = true;
+    if (forcePush) syncQueuedForce = true;
+    return { ok: true, queued: true };
+  }
   syncInFlight = true;
+  let syncOk = false;
   setSyncBtnState('Sync ↻');
   const url = `https://api.github.com/gists/${encodeURIComponent(cfg.gistId)}`;
   const headers = {
@@ -698,17 +706,23 @@ async function syncWithGist(forcePush = false) {
       if (!pr.ok) throw new Error(`PATCH ${pr.status}`);
     }
 
+    syncOk = true;
     lastSyncAt = Date.now();
     setSyncBtnState('Sync ✓', 'var(--green)');
     applyPlanUi();
     updateModalStats();
-    if (pulled && !answered) renderCard(pickNext());
+    if (pulled && (!answered || showingDone)) renderCard(pickNext());
     return { ok: true, pulled, pushed: shouldPush };
   } catch (err) {
     setSyncBtnState('Sync !', 'var(--red)');
     return { ok: false, error: err?.message || String(err) };
   } finally {
     syncInFlight = false;
+    const runQueued = syncOk && syncQueued;
+    const nextForce = syncQueuedForce;
+    syncQueued = false;
+    syncQueuedForce = false;
+    if (runQueued) syncWithGist(nextForce).catch(() => {});
   }
 }
 
@@ -1158,6 +1172,12 @@ if ('serviceWorker' in navigator) {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     swReg?.update().catch(() => {});
+    applyPlanUi();
+    updateModalStats();
+    if (showingDone && allCards.length) {
+      const next = pickNext();
+      if (next && !next.done) renderCard(next);
+    }
     if (getSyncCfg() && Date.now() - lastSyncAt > 15000) {
       syncWithGist(false);
     }
