@@ -7,5 +7,140 @@
     "hint": "nutzen / ausnutzen",
     "sentence": "Vamos a ____ el buen tiempo para dar un paseo por el Retiro.",
     "translation": "Wir nutzen das schöne Wetter für einen Spaziergang durch den Retiro."
+  },
+  {
+    "id": "unterricht_2026_12_11_01",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "contar",
+    "hint": "zählen (Infinitiv)",
+    "sentence": "Antes de salir, vamos a ____ hacia atrás desde diez.",
+    "translation": "Bevor wir losgehen, zählen wir von zehn rückwärts."
+  },
+  {
+    "id": "unterricht_2026_12_11_02",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "atrás",
+    "hint": "rückwärts; contar hacia …",
+    "sentence": "Cuenta hacia ____ desde cien.",
+    "translation": "Zähl von hundert rückwärts."
+  },
+  {
+    "id": "unterricht_2026_12_11_03",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "setecientos",
+    "hint": "700 (maskulin)",
+    "sentence": "Para la mudanza hemos reservado ____ euros.",
+    "translation": "Für den Umzug haben wir 700 Euro eingeplant."
+  },
+  {
+    "id": "unterricht_2026_12_11_04",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "ellos",
+    "hint": "ihnen (m./gemischte Gruppe); unter sich",
+    "sentence": "Mis compañeros hablaron entre ____ antes de la reunión.",
+    "translation": "Meine Kollegen haben vor dem Meeting untereinander gesprochen."
+  },
+  {
+    "id": "unterricht_2026_12_11_05",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "asignaturas",
+    "hint": "Schul- oder Studienfächer (Plural)",
+    "sentence": "¿Qué ____ te gustaban más en el instituto?",
+    "translation": "Welche Fächer mochtest du in der Schule am liebsten?"
+  },
+  {
+    "id": "unterricht_2026_12_11_06",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "quejarse",
+    "hint": "sich beschweren (Infinitiv); de",
+    "sentence": "Es fácil ____ del sistema, pero no es fácil cambiarlo.",
+    "translation": "Es ist leicht, sich über das System zu beschweren, aber es ist nicht leicht, es zu ändern."
+  },
+  {
+    "id": "unterricht_2026_12_11_07",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "sistema",
+    "hint": "System (maskulin)",
+    "sentence": "Desde ayer usamos un ____ nuevo para organizar los turnos.",
+    "translation": "Seit gestern benutzen wir ein neues System, um die Schichten zu planen."
+  },
+  {
+    "id": "unterricht_2026_12_11_08",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "es",
+    "hint": "ser; creo que + Indicativo",
+    "sentence": "Creo que este sistema ____ fácil de usar.",
+    "translation": "Ich glaube, dieses System ist einfach zu bedienen."
+  },
+  {
+    "id": "unterricht_2026_12_11_09",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "sea",
+    "hint": "ser; no creo que + Subjuntivo",
+    "sentence": "No creo que este sistema ____ fácil de usar.",
+    "translation": "Ich glaube nicht, dass dieses System einfach zu bedienen ist."
+  },
+  {
+    "id": "unterricht_2026_12_11_10",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "dice",
+    "hint": "decir; creo que + Indicativo",
+    "sentence": "Creo que Marta ____ la verdad.",
+    "translation": "Ich glaube, dass Marta die Wahrheit sagt."
+  },
+  {
+    "id": "unterricht_2026_12_11_11",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "diga",
+    "hint": "decir; no creo que + Subjuntivo",
+    "sentence": "No creo que Marta ____ la verdad.",
+    "translation": "Ich glaube nicht, dass Marta die Wahrheit sagt."
+  },
+  {
+    "id": "unterricht_2026_12_11_12",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "fue",
+    "hint": "ser; Indefinido: Ereignis als Ganzes",
+    "sentence": "La reunión de ayer ____ un éxito.",
+    "translation": "Das gestrige Meeting war ein Erfolg."
+  },
+  {
+    "id": "unterricht_2026_12_11_13",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "era",
+    "hint": "ser; Imperfecto: Beschreibung von damals",
+    "sentence": "Cuando iba al instituto, la historia ____ mi asignatura favorita.",
+    "translation": "Als ich zur Schule ging, war Geschichte mein Lieblingsfach."
+  },
+  {
+    "id": "unterricht_2026_12_11_14",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "falló",
+    "hint": "fallar; Indefinido: einmaliger Ausfall",
+    "sentence": "Ayer el sistema ____ a las nueve en punto.",
+    "translation": "Gestern ist das System um Punkt neun ausgefallen."
+  },
+  {
+    "id": "unterricht_2026_12_11_15",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "fallaba",
+    "hint": "fallar; Imperfecto: wiederholte Ausfälle früher",
+    "sentence": "Antes de la actualización, el sistema ____ todos los lunes.",
+    "translation": "Vor dem Update fiel das System jeden Montag aus."
   }
 ]
