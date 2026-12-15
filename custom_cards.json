@@ -142,5 +142,140 @@
     "hint": "fallar; Imperfecto: wiederholte Ausfälle früher",
     "sentence": "Antes de la actualización, el sistema ____ todos los lunes.",
     "translation": "Vor dem Update fiel das System jeden Montag aus."
+  },
+  {
+    "id": "unterricht_2026_12_15_01",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "cara dura",
+    "hint": "umgangssprachlich: tener la ___",
+    "sentence": "Hay que tener mucha ____ para colarse y luego protestar.",
+    "translation": "Man muss ziemlich dreist sein, um sich vorzudrängeln und sich dann noch zu beschweren."
+  },
+  {
+    "id": "unterricht_2026_12_15_02",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "caradura",
+    "hint": "umgangssprachlich; als Substantiv zusammengeschrieben",
+    "sentence": "Es un ____: nunca paga, pero siempre pide otra ronda.",
+    "translation": "Er ist ein dreister Typ: Er zahlt nie, bestellt aber immer noch eine Runde."
+  },
+  {
+    "id": "unterricht_2026_12_15_03",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "joder la marrana",
+    "hint": "derb, Spanien: nerven oder etwas vermasseln",
+    "sentence": "Deja de ____ y déjanos terminar tranquilos.",
+    "translation": "Hör auf zu nerven und lass uns in Ruhe fertig werden."
+  },
+  {
+    "id": "unterricht_2026_12_15_04",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "arruinar",
+    "hint": "neutrales Verb: ruinieren, verderben",
+    "sentence": "No dejes que un malentendido vuelva a ____ la cena.",
+    "translation": "Lass nicht zu, dass ein Missverständnis wieder das Abendessen verdirbt."
+  },
+  {
+    "id": "unterricht_2026_12_15_05",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "molestar",
+    "hint": "stören, belästigen",
+    "sentence": "No quiero ____. ¿Te llamo más tarde?",
+    "translation": "Ich möchte nicht stören. Soll ich dich später anrufen?"
+  },
+  {
+    "id": "unterricht_2026_12_15_06",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "pensé",
+    "hint": "pensar; yo, Indefinido",
+    "sentence": "Cuando vi las luces apagadas, ____ que no había nadie.",
+    "translation": "Als ich sah, dass das Licht aus war, dachte ich, es sei niemand da."
+  },
+  {
+    "id": "unterricht_2026_12_15_07",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "se queja",
+    "hint": "quejarse de; Präsens, 3. Person Singular",
+    "sentence": "Mi compañero siempre ____ del ruido de la oficina.",
+    "translation": "Mein Kollege beschwert sich immer über den Lärm im Büro."
+  },
+  {
+    "id": "unterricht_2026_12_15_08",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "resfriado",
+    "hint": "Erkältung (nicht gripe)",
+    "sentence": "Tengo un ____ y prefiero quedarme en casa hoy.",
+    "translation": "Ich bin erkältet und bleibe heute lieber zu Hause."
+  },
+  {
+    "id": "unterricht_2026_12_15_09",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "sé",
+    "hint": "saber; yo, Präsens: eine Information wissen",
+    "sentence": "No ____ a qué hora empieza la reunión.",
+    "translation": "Ich weiß nicht, wann das Meeting anfängt."
+  },
+  {
+    "id": "unterricht_2026_12_15_10",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "conozco",
+    "hint": "conocer; yo, Präsens: mit einem Ort vertraut sein",
+    "sentence": "____ bien este barrio: viví aquí dos años.",
+    "translation": "Ich kenne dieses Viertel gut: Ich habe hier zwei Jahre gewohnt."
+  },
+  {
+    "id": "unterricht_2026_12_15_11",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "sabe",
+    "hint": "saber + Infinitiv: etwas können",
+    "sentence": "Mi compañero ____ preparar una tortilla sin que se le pegue.",
+    "translation": "Mein Kollege kann eine Tortilla zubereiten, ohne dass sie anklebt."
+  },
+  {
+    "id": "unterricht_2026_12_15_12",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "haga",
+    "hint": "hacer; Subjuntivo presente, 3. Person Singular",
+    "sentence": "La jefa quiere que Ana ____ el informe hoy.",
+    "translation": "Die Chefin möchte, dass Ana den Bericht heute schreibt."
+  },
+  {
+    "id": "unterricht_2026_12_15_13",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "hiciera",
+    "hint": "hacer; Subjuntivo imperfecto auf -ra, 3. Person Singular",
+    "sentence": "Ayer la jefa quería que Ana ____ el informe antes de las cinco.",
+    "translation": "Gestern wollte die Chefin, dass Ana den Bericht vor fünf schreibt."
+  },
+  {
+    "id": "unterricht_2026_12_15_14",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "turnos rotativos",
+    "hint": "Wechselschichten; Plural",
+    "sentence": "En el hospital trabajan por ____: esta semana de mañana y la próxima de noche.",
+    "translation": "Im Krankenhaus arbeiten sie in Wechselschichten: diese Woche früh und nächste Woche nachts."
+  },
+  {
+    "id": "unterricht_2026_12_15_15",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "instituto",
+    "hint": "Spanien: weiterführende Schule",
+    "sentence": "Cuando iba al ____, mi asignatura favorita era Historia.",
+    "translation": "Als ich auf die weiterführende Schule ging, war Geschichte mein Lieblingsfach."
   }
 ]
