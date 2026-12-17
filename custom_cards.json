@@ -277,5 +277,302 @@
     "hint": "Spanien: weiterführende Schule",
     "sentence": "Cuando iba al ____, mi asignatura favorita era Historia.",
     "translation": "Als ich auf die weiterführende Schule ging, war Geschichte mein Lieblingsfach."
+  },
+  {
+    "id": "unterricht_2026_12_17_01",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "guay",
+    "hint": "cool; umgangssprachlich in Spanien",
+    "sentence": "¡Qué ____! Han abierto una cafetería nueva en el barrio.",
+    "translation": "Wie cool! Im Viertel hat ein neues Café aufgemacht."
+  },
+  {
+    "id": "unterricht_2026_12_17_02",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "flipar",
+    "hint": "total verblüfft sein; umgangssprachlich in Spanien",
+    "sentence": "Vas a ____ cuando veas lo que cuesta el alquiler.",
+    "translation": "Du wirst staunen, wenn du siehst, was die Miete kostet."
+  },
+  {
+    "id": "unterricht_2026_12_17_03",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "petróleo",
+    "hint": "Erdöl",
+    "sentence": "En esa región extraen ____ del subsuelo.",
+    "translation": "In dieser Region fördern sie Erdöl aus dem Boden."
+  },
+  {
+    "id": "unterricht_2026_12_17_04",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "talentosa",
+    "hint": "talentiert; weibliche Form",
+    "sentence": "Es una pianista muy ____ y toca desde los cinco años.",
+    "translation": "Sie ist eine sehr talentierte Pianistin und spielt seit ihrem fünften Lebensjahr."
+  },
+  {
+    "id": "unterricht_2026_12_17_05",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "combustible",
+    "hint": "Kraftstoff",
+    "sentence": "Nos queda poco ____; paremos en la próxima gasolinera.",
+    "translation": "Wir haben nicht mehr viel Sprit. Halten wir an der nächsten Tankstelle."
+  },
+  {
+    "id": "unterricht_2026_12_17_06",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "pedir",
+    "hint": "um etwas bitten; neutrales Alltagsverb",
+    "sentence": "Voy a ____ ayuda a un compañero.",
+    "translation": "Ich werde einen Kollegen um Hilfe bitten."
+  },
+  {
+    "id": "unterricht_2026_12_17_07",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "solicitar",
+    "hint": "offiziell beantragen",
+    "sentence": "Puedes ____ la beca por internet.",
+    "translation": "Du kannst das Stipendium online beantragen."
+  },
+  {
+    "id": "unterricht_2026_12_17_08",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "mando",
+    "hint": "mandar; ich schicke",
+    "sentence": "Te ____ el informe por correo esta tarde.",
+    "translation": "Ich schicke dir den Bericht heute Nachmittag per Mail."
+  },
+  {
+    "id": "unterricht_2026_12_17_09",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "socio",
+    "hint": "Geschäftspartner",
+    "sentence": "Mi ____ y yo abrimos una tienda el año pasado.",
+    "translation": "Mein Geschäftspartner und ich haben letztes Jahr einen Laden eröffnet."
+  },
+  {
+    "id": "unterricht_2026_12_17_10",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "reconocí",
+    "hint": "reconocer; ich erkannte jemanden wieder",
+    "sentence": "No lo ____ hasta que empezó a hablar.",
+    "translation": "Ich erkannte ihn erst wieder, als er zu sprechen anfing."
+  },
+  {
+    "id": "unterricht_2026_12_17_11",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "bolsa",
+    "hint": "Börse; fester Ausdruck",
+    "sentence": "La empresa salió a ____ el año pasado.",
+    "translation": "Das Unternehmen ist letztes Jahr an die Börse gegangen."
+  },
+  {
+    "id": "unterricht_2026_12_17_12",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "valores",
+    "hint": "Wertpapiere; vollständiger Ausdruck für Wertpapierbörse",
+    "sentence": "Esa empresa cotiza en la bolsa de ____ de Madrid.",
+    "translation": "Dieses Unternehmen ist an der Madrider Wertpapierbörse notiert."
+  },
+  {
+    "id": "unterricht_2026_12_17_13",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "iba",
+    "hint": "ir; Plan in der Vergangenheit, 1. Person Singular",
+    "sentence": "Te ____ a llamar, pero me quedé dormido.",
+    "translation": "Ich wollte dich anrufen, bin aber eingeschlafen."
+  },
+  {
+    "id": "unterricht_2026_12_17_14",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "íbamos",
+    "hint": "ir; Plan in der Vergangenheit, 1. Person Plural",
+    "sentence": "____ a caminar por el parque, pero hacía mucho viento.",
+    "translation": "Wir wollten im Park spazieren gehen, aber es war sehr windig."
+  },
+  {
+    "id": "unterricht_2026_12_17_15",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "perdí",
+    "hint": "perder; ich verlor, Indefinido",
+    "sentence": "Ayer ____ las llaves de casa.",
+    "translation": "Gestern habe ich meine Hausschlüssel verloren."
+  },
+  {
+    "id": "unterricht_2026_12_17_16",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "actuación",
+    "hint": "Auftritt, hier: Musik",
+    "sentence": "La ____ del grupo duró casi dos horas.",
+    "translation": "Der Auftritt der Band dauerte fast zwei Stunden."
+  },
+  {
+    "id": "unterricht_2026_12_17_17",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "ascenso",
+    "hint": "Beförderung",
+    "sentence": "No cambié de empresa, pero recibí un ____ en el trabajo.",
+    "translation": "Ich habe die Firma nicht gewechselt, wurde aber befördert."
+  },
+  {
+    "id": "unterricht_2026_12_17_18",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "empezó",
+    "hint": "empezar; 3. Person Singular, Indefinido",
+    "sentence": "Su hijo ____ a tocar la guitarra en septiembre.",
+    "translation": "Sein Sohn hat im September angefangen, Gitarre zu spielen."
+  },
+  {
+    "id": "unterricht_2026_12_17_19",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "estropeó",
+    "hint": "estropearse; 3. Person Singular, Indefinido",
+    "sentence": "La lavadora se ____ justo antes del fin de semana.",
+    "translation": "Die Waschmaschine ging kurz vor dem Wochenende kaputt."
+  },
+  {
+    "id": "unterricht_2026_12_17_20",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "hacía",
+    "hint": "hacer; Wetter als Hintergrund, Imperfecto",
+    "sentence": "Queríamos cenar en la terraza, pero ____ mucho viento.",
+    "translation": "Wir wollten auf der Terrasse essen, aber es war sehr windig."
+  },
+  {
+    "id": "unterricht_2026_12_17_21",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "dormido",
+    "hint": "eingeschlafen; quedarse + Partizip, männlich",
+    "sentence": "Me quedé ____ en el sofá mientras veía una serie.",
+    "translation": "Ich bin auf dem Sofa eingeschlafen, während ich eine Serie geschaut habe."
+  },
+  {
+    "id": "unterricht_2026_12_17_22",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "detectamos",
+    "hint": "detectar; wir haben festgestellt, Indefinido",
+    "sentence": "Durante la revisión de ayer, ____ un problema en el sistema.",
+    "translation": "Bei der gestrigen Überprüfung haben wir ein Problem im System festgestellt."
+  },
+  {
+    "id": "unterricht_2026_12_17_23",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "cambió",
+    "hint": "cambiar; 3. Person Singular, Indefinido",
+    "sentence": "Al leer el informe, Ana ____ de opinión.",
+    "translation": "Als Ana den Bericht las, änderte sie ihre Meinung."
+  },
+  {
+    "id": "unterricht_2026_12_17_24",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "granizar",
+    "hint": "hageln",
+    "sentence": "Al salir de la oficina, empezó a ____.",
+    "translation": "Als ich aus dem Büro kam, fing es an zu hageln."
+  },
+  {
+    "id": "unterricht_2026_12_17_25",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "recibió",
+    "hint": "recibir; 3. Person Singular, Indefinido",
+    "sentence": "En mitad de la reunión, Marta ____ una llamada.",
+    "translation": "Mitten in der Besprechung bekam Marta einen Anruf."
+  },
+  {
+    "id": "unterricht_2026_12_17_26",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "hace",
+    "hint": "vor; Abstand zu einem vergangenen Ereignis",
+    "sentence": "Viajé a Alemania ____ ocho años.",
+    "translation": "Ich bin vor acht Jahren nach Deutschland gereist."
+  },
+  {
+    "id": "unterricht_2026_12_17_27",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "desde",
+    "hint": "seit; vor einer bis heute andauernden Zeitspanne",
+    "sentence": "Vivo en España ____ hace dos años.",
+    "translation": "Ich lebe seit zwei Jahren in Spanien."
+  },
+  {
+    "id": "unterricht_2026_12_17_28",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "consejo",
+    "hint": "Rat, Tipp",
+    "sentence": "Te doy un ____: revisa el correo antes de enviarlo.",
+    "translation": "Ein Tipp: Lies die Mail noch mal durch, bevor du sie abschickst."
+  },
+  {
+    "id": "unterricht_2026_12_17_29",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "deberías",
+    "hint": "du solltest; Rat im Konditional",
+    "sentence": "Si quieres dar más luz al salón, ____ pintar la pared de blanco.",
+    "translation": "Wenn du das Wohnzimmer heller machen willst, solltest du die Wand weiß streichen."
+  },
+  {
+    "id": "unterricht_2026_12_17_30",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "pared",
+    "hint": "Wand",
+    "sentence": "Vamos a pintar la ____ del salón de azul.",
+    "translation": "Wir werden die Wand im Wohnzimmer blau streichen."
+  },
+  {
+    "id": "unterricht_2026_12_17_31",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "currículum",
+    "hint": "Lebenslauf; geläufige Form mit -m",
+    "sentence": "Antes de solicitar el puesto, actualicé mi ____.",
+    "translation": "Bevor ich mich auf die Stelle bewarb, habe ich meinen Lebenslauf aktualisiert."
+  },
+  {
+    "id": "unterricht_2026_12_17_32",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "para",
+    "hint": "parar; hört nicht auf, 3. Person Singular",
+    "sentence": "Desde que empezó la película, no ____ de hablar.",
+    "translation": "Seit der Film angefangen hat, redet er ununterbrochen."
+  },
+  {
+    "id": "unterricht_2026_12_17_33",
+    "category": "Unterricht",
+    "cefr": "B1",
+    "target": "instinto",
+    "hint": "Instinkt; einen Instinkt für etwas entwickeln",
+    "sentence": "Con la práctica, puedes desarrollar un ____ para detectar errores.",
+    "translation": "Mit der Übung kannst du ein Gespür dafür entwickeln, Fehler zu erkennen."
   }
 ]
